@@ -11,7 +11,7 @@ import ao.co.isptec.aplm.geskitinfo.R
 val IbmPlexSans = FontFamily(
     Font(R.font.ibm_plex_sans_regular, FontWeight.Normal),
     Font(R.font.ibm_plex_sans_medium, FontWeight.Medium),
-    Font(R.font.ibm_plex_sans_semibold, FontWeight.SemiBold),
+    Font(R.font.ibm_plex_sans_bold, FontWeight.SemiBold),
     Font(R.font.ibm_plex_sans_bold, FontWeight.Bold),
 )
 
