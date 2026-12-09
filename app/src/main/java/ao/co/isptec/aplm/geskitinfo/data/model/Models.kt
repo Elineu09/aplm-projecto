@@ -1,0 +1,60 @@
+package ao.co.isptec.aplm.geskitinfo.data.model
+
+enum class ProfileRole { SOLICITANTE, TECNICO }
+enum class OrderStatus(val label: String) {
+    PENDENTE("Pendente"), DEVOLVIDO("Devolvido"), REPASSADO("Repassado"), ARQUIVADO("Arquivado")
+}
+enum class DeliveryStatus { NORMAL, ATRASADA }
+enum class ConnectionMode { ONLINE, WIFI_DIRECT, OFFLINE }
+enum class EquipmentType { PORTATIL, PROJECTOR, CABO, ADAPTADOR, EXTENSAO }
+enum class OrderSort(val label: String) {
+    RECENTES("Mais recentes"), ANTIGOS("Mais antigos"), ENTREGA("Entrega mais próxima")
+}
+
+data class UserProfile(
+    val name: String,
+    val email: String,
+    val department: String,
+    val role: ProfileRole,
+) {
+    val firstName: String get() = name.substringBefore(" ")
+    val initials: String
+        get() = name.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() }
+}
+
+data class Equipment(val id: String, val code: String, val name: String, val type: EquipmentType)
+
+data class Order(
+    val id: String,
+    val code: String,
+    val status: OrderStatus,
+    val delivery: DeliveryStatus,
+    val requesterName: String,
+    val equipment: List<Equipment>,
+    val registeredDate: String,   // dd/MM/yyyy
+    val dueDate: String,          // dd/MM/yyyy
+    val dueTime: String = "16:00",
+    val location: String = "Balcão do DTI, Reitoria",
+    val overdueDays: Int = 0,
+) {
+    val summary: String
+        get() = equipment.first().name + if (equipment.size > 1) " e mais ${equipment.size - 1}" else ""
+    val dueLabel: String
+        get() = if (delivery == DeliveryStatus.ATRASADA)
+            "Atrasado há $overdueDays ${if (overdueDays == 1) "dia" else "dias"}. Devolva hoje."
+        else "Devolver até $dueDate, $dueTime"
+    val registeredKey: Int get() = dateKey(registeredDate)
+    val dueKey: Int get() = dateKey(dueDate)
+}
+
+private fun dateKey(d: String): Int {
+    val p = d.split("/")
+    return p[2].toInt() * 10000 + p[1].toInt() * 100 + p[0].toInt()
+}
+
+data class UserSettings(val remindersInOffice: Boolean = true, val overdueAlerts: Boolean = true)
+
+sealed interface AuthResult {
+    data class Success(val user: UserProfile) : AuthResult
+    data class Failure(val message: String, val onEmailField: Boolean = false) : AuthResult
+}
