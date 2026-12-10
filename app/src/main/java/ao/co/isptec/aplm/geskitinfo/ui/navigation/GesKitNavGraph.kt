@@ -1,5 +1,6 @@
 package ao.co.isptec.aplm.geskitinfo.ui.navigation
 
+import android.net.Uri
 import androidx.compose.runtime.*
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
@@ -8,15 +9,37 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import ao.co.isptec.aplm.geskitinfo.data.model.DeliveryStatus
+import ao.co.isptec.aplm.geskitinfo.data.model.OrderSort
+import ao.co.isptec.aplm.geskitinfo.data.model.OrderStatus
 import ao.co.isptec.aplm.geskitinfo.data.model.ProfileRole
 import ao.co.isptec.aplm.geskitinfo.ui.components.NavTab
 import ao.co.isptec.aplm.geskitinfo.ui.screens.auth.LoginScreen
 import ao.co.isptec.aplm.geskitinfo.ui.screens.auth.RegisterScreen
 import ao.co.isptec.aplm.geskitinfo.ui.screens.home.RequesterHomeScreen
+import ao.co.isptec.aplm.geskitinfo.ui.screens.home.TechnicianHomeScreen
+import ao.co.isptec.aplm.geskitinfo.ui.screens.home.TechnicianPreset
 import ao.co.isptec.aplm.geskitinfo.ui.screens.orders.OrdersScreen
+import ao.co.isptec.aplm.geskitinfo.ui.screens.orders.OrdersViewModel
 import ao.co.isptec.aplm.geskitinfo.ui.screens.placeholder.ComingSoonScreen
 import ao.co.isptec.aplm.geskitinfo.ui.screens.profile.ProfileScreen
 import ao.co.isptec.aplm.geskitinfo.viewmodel.GesKitAppStateViewModel
+
+/** Pedidos (E13) com filtros opcionais vindos do início do técnico (E06). */
+private const val ORDERS_PATTERN = "orders?preset={preset}&query={query}&sort={sort}&delivery={delivery}"
+
+private fun ordersRoute(
+    preset: String? = null, query: String? = null,
+    sort: OrderSort? = null, delivery: DeliveryStatus? = null,
+): String {
+    val args = buildList {
+        preset?.let { add("preset=${Uri.encode(it)}") }
+        query?.let { add("query=${Uri.encode(it)}") }
+        sort?.let { add("sort=${it.name}") }
+        delivery?.let { add("delivery=${it.name}") }
+    }
+    return if (args.isEmpty()) Routes.ORDERS else "${Routes.ORDERS}?${args.joinToString("&")}"
+}
 
 @Composable
 fun GesKitNavGraph(
@@ -83,8 +106,43 @@ fun GesKitNavGraph(
             )
         }
 
-        composable(Routes.ORDERS) {
-            OrdersScreen(onNavigateTab = onTab, onOpenOrder = { soon("Detalhes do pedido") })
+        composable(
+            ORDERS_PATTERN,
+            arguments = listOf(
+                navArgument("preset") { type = NavType.StringType; nullable = true; defaultValue = null },
+                navArgument("query") { type = NavType.StringType; nullable = true; defaultValue = null },
+                navArgument("sort") { type = NavType.StringType; nullable = true; defaultValue = null },
+                navArgument("delivery") { type = NavType.StringType; nullable = true; defaultValue = null },
+            ),
+        ) { entry ->
+            val ordersVm: OrdersViewModel = viewModel()
+            val preset = entry.arguments?.getString("preset")
+            val query = entry.arguments?.getString("query")
+            val sort = entry.arguments?.getString("sort")
+            val delivery = entry.arguments?.getString("delivery")
+
+            // Só mexe nos filtros quando a navegação trouxe argumentos (E06); pelo separador não altera nada.
+            LaunchedEffect(preset, query, sort, delivery) {
+                if (preset != null || query != null || sort != null || delivery != null) {
+                    ordersVm.clearFilters()
+                    when (preset) {
+                        TechnicianPreset.PENDING -> ordersVm.onStatus(OrderStatus.PENDENTE)
+                        TechnicianPreset.TODAY -> {
+                            ordersVm.onStatus(OrderStatus.PENDENTE)
+                            ordersVm.applyFilters(OrderSort.ENTREGA, null)
+                        }
+                        TechnicianPreset.OVERDUE -> ordersVm.applyFilters(OrderSort.RECENTES, DeliveryStatus.ATRASADA)
+                    }
+                    query?.let { ordersVm.onQuery(it) }
+                    if (sort != null || delivery != null) {
+                        ordersVm.applyFilters(
+                            sort?.let { runCatching { OrderSort.valueOf(it) }.getOrNull() } ?: OrderSort.RECENTES,
+                            delivery?.let { runCatching { DeliveryStatus.valueOf(it) }.getOrNull() },
+                        )
+                    }
+                }
+            }
+            OrdersScreen(onNavigateTab = onTab, onOpenOrder = { soon("Detalhes do pedido") }, vm = ordersVm)
         }
 
         composable(Routes.PROFILE) {
@@ -97,7 +155,23 @@ fun GesKitNavGraph(
         }
 
         composable(Routes.HOME_TECHNICIAN) {
-            ComingSoonScreen("Início do técnico", { navController.popBackStack() }, NavTab.INICIO, onTab)
+            TechnicianHomeScreen(
+                onNavigateTab = onTab,
+                onOpenNotifications = { soon("Notificações") },
+                onNewOrder = { soon("Novo pedido") },
+                onReceiveEquipment = { soon("Receber equipamento") },
+                onOpenTodayRow = { preset ->
+                    navController.navigate(ordersRoute(preset = preset)) { launchSingleTop = true }
+                },
+                onSearch = { q ->
+                    navController.navigate(ordersRoute(query = q)) { launchSingleTop = true }
+                },
+                onApplyFilters = { sort, delivery ->
+                    navController.navigate(ordersRoute(sort = sort, delivery = delivery)) { launchSingleTop = true }
+                },
+                onSeeAll = { onTab(NavTab.PEDIDOS) },
+                onOpenMovement = { soon("Detalhes do pedido") },
+            )
         }
         composable(Routes.LOCATIONS) {
             ComingSoonScreen("Locais", { navController.popBackStack() }, NavTab.LOCAIS, onTab)
