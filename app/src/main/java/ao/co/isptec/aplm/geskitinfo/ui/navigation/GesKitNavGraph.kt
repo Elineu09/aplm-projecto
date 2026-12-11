@@ -19,6 +19,7 @@ import ao.co.isptec.aplm.geskitinfo.ui.screens.auth.RegisterScreen
 import ao.co.isptec.aplm.geskitinfo.ui.screens.home.RequesterHomeScreen
 import ao.co.isptec.aplm.geskitinfo.ui.screens.home.TechnicianHomeScreen
 import ao.co.isptec.aplm.geskitinfo.ui.screens.home.TechnicianPreset
+import ao.co.isptec.aplm.geskitinfo.ui.screens.orders.OrderDetailScreen
 import ao.co.isptec.aplm.geskitinfo.ui.screens.orders.OrdersScreen
 import ao.co.isptec.aplm.geskitinfo.ui.screens.orders.OrdersViewModel
 import ao.co.isptec.aplm.geskitinfo.ui.screens.placeholder.ComingSoonScreen
@@ -27,6 +28,10 @@ import ao.co.isptec.aplm.geskitinfo.viewmodel.GesKitAppStateViewModel
 
 /** Pedidos (E13) com filtros opcionais vindos do início do técnico (E06). */
 private const val ORDERS_PATTERN = "orders?preset={preset}&query={query}&sort={sort}&delivery={delivery}"
+
+/** Detalhe do pedido (E14). */
+private const val ORDER_DETAIL_PATTERN = "order_detail/{orderId}"
+private fun orderDetailRoute(orderId: String) = "order_detail/${Uri.encode(orderId)}"
 
 private fun ordersRoute(
     preset: String? = null, query: String? = null,
@@ -102,7 +107,7 @@ fun GesKitNavGraph(
                 onScanCode = { soon("Ler código") },
                 onReturn = { soon("Devolver") },
                 onTransfer = { soon("Repassar pedido") },
-                onOpenOrder = { soon("Detalhes do pedido") },
+                onOpenOrder = { id -> navController.navigate(orderDetailRoute(id)) },
             )
         }
 
@@ -142,7 +147,7 @@ fun GesKitNavGraph(
                     }
                 }
             }
-            OrdersScreen(onNavigateTab = onTab, onOpenOrder = { soon("Detalhes do pedido") }, vm = ordersVm)
+            OrdersScreen(onNavigateTab = onTab, onOpenOrder = { id -> navController.navigate(orderDetailRoute(id)) }, vm = ordersVm)
         }
 
         composable(Routes.PROFILE) {
@@ -170,7 +175,20 @@ fun GesKitNavGraph(
                     navController.navigate(ordersRoute(sort = sort, delivery = delivery)) { launchSingleTop = true }
                 },
                 onSeeAll = { onTab(NavTab.PEDIDOS) },
-                onOpenMovement = { soon("Detalhes do pedido") },
+                onOpenMovement = { id -> navController.navigate(orderDetailRoute(id)) },
+            )
+        }
+        composable(
+            ORDER_DETAIL_PATTERN,
+            arguments = listOf(navArgument("orderId") { type = NavType.StringType }),
+        ) { entry ->
+            OrderDetailScreen(
+                orderId = entry.arguments?.getString("orderId").orEmpty(),
+                onBack = { navController.popBackStack() },
+                onReturn = { soon("Devolver") },
+                onTransfer = { soon("Repassar pedido") },
+                onAskHelp = { soon("Pedir ajuda para devolver") },
+                onReceive = { soon("Receber equipamento") },
             )
         }
         composable(Routes.LOCATIONS) {
