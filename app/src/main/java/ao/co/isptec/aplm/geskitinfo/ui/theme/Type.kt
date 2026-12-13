@@ -18,7 +18,7 @@ val IbmPlexSans = FontFamily(
 val IbmPlexMono = FontFamily(
     Font(R.font.ibm_plex_mono_regular, FontWeight.Normal),
     Font(R.font.ibm_plex_mono_medium, FontWeight.Medium),
-    Font(R.font.ibm_plex_mono_semibold, FontWeight.SemiBold),
+    Font(R.font.ibm_plex_mono_semi_bold, FontWeight.SemiBold),
 )
 
 object GesKitText {
