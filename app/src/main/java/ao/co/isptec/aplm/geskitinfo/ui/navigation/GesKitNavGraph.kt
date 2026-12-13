@@ -14,8 +14,6 @@ import ao.co.isptec.aplm.geskitinfo.data.model.OrderSort
 import ao.co.isptec.aplm.geskitinfo.data.model.OrderStatus
 import ao.co.isptec.aplm.geskitinfo.data.model.ProfileRole
 import ao.co.isptec.aplm.geskitinfo.ui.components.NavTab
-import ao.co.isptec.aplm.geskitinfo.ui.screens.auth.LoginScreen
-import ao.co.isptec.aplm.geskitinfo.ui.screens.auth.RegisterScreen
 import ao.co.isptec.aplm.geskitinfo.ui.screens.home.RequesterHomeScreen
 import ao.co.isptec.aplm.geskitinfo.ui.screens.home.TechnicianHomeScreen
 import ao.co.isptec.aplm.geskitinfo.ui.screens.home.TechnicianPreset
@@ -25,6 +23,15 @@ import ao.co.isptec.aplm.geskitinfo.ui.screens.orders.OrdersViewModel
 import ao.co.isptec.aplm.geskitinfo.ui.screens.placeholder.ComingSoonScreen
 import ao.co.isptec.aplm.geskitinfo.ui.screens.profile.ProfileScreen
 import ao.co.isptec.aplm.geskitinfo.viewmodel.GesKitAppStateViewModel
+import ao.co.isptec.aplm.geskitinfo.ui.screens.orders.*
+import ao.co.isptec.aplm.geskitinfo.ui.screens.pickup.*
+import ao.co.isptec.aplm.geskitinfo.ui.screens.returnflow.*
+import ao.co.isptec.aplm.geskitinfo.ui.screens.transfer.*
+import ao.co.isptec.aplm.geskitinfo.ui.screens.notifications.*
+import ao.co.isptec.aplm.geskitinfo.ui.screens.locations.*
+import ao.co.isptec.aplm.geskitinfo.ui.screens.auth.*
+
+
 
 /** Pedidos (E13) com filtros opcionais vindos do início do técnico (E06). */
 private const val ORDERS_PATTERN = "orders?preset={preset}&query={query}&sort={sort}&delivery={delivery}"
@@ -32,6 +39,54 @@ private const val ORDERS_PATTERN = "orders?preset={preset}&query={query}&sort={s
 /** Detalhe do pedido (E14). */
 private const val ORDER_DETAIL_PATTERN = "order_detail/{orderId}"
 private fun orderDetailRoute(orderId: String) = "order_detail/${Uri.encode(orderId)}"
+
+private const val SPLASH = "splash"
+private const val ONBOARDING = "onboarding"
+
+private const val NEW_ORDER = "new_order"
+
+private const val ORDER_CODE_PATTERN = "order_code/{orderId}"
+
+private const val SCAN_PICKUP = "scan_pickup"
+private const val REVIEW_PICKUP_PATTERN = "review_pickup/{orderId}"
+
+private const val PICKUP_CONFIRMED_PATTERN = "pickup_confirmed/{orderId}?isTransfer={isTransfer}"
+private fun pickupConfirmedRoute(orderId: String, isTransfer: Boolean = false) =
+    "pickup_confirmed/${Uri.encode(orderId)}?isTransfer=$isTransfer"
+
+private const val RETURN_CODE_PATTERN = "return_code/{orderId}"
+private fun returnCodeRoute(orderId: String) = "return_code/${Uri.encode(orderId)}"
+
+private const val SCAN_RETURN = "scan_return"
+private const val TECH_RECEIPT_PATTERN = "tech_receipt/{orderId}"
+
+private const val CHECK_RETURN_PATTERN = "check_return/{orderId}"
+private fun checkReturnRoute(orderId: String) = "check_return/${Uri.encode(orderId)}"
+
+private const val RETURN_COMPLETED_PATTERN = "return_completed/{orderId}?problemsCount={problemsCount}"
+private fun returnCompletedRoute(orderId: String, problemsCount: Int) =
+    "return_completed/${Uri.encode(orderId)}?problemsCount=$problemsCount"
+
+private const val TRANSFER_ORDER_PATTERN = "transfer_order/{orderId}"
+private fun transferOrderRoute(orderId: String) = "transfer_order/${Uri.encode(orderId)}"
+
+private const val RECEIVE_TRANSFER_PATTERN = "receive_transfer/{orderId}"
+private fun receiveTransferRoute(orderId: String) = "receive_transfer/${Uri.encode(orderId)}"
+
+private const val ASK_HELP_PATTERN = "ask_help/{orderId}"
+private fun askHelpRoute(orderId: String) = "ask_help/${Uri.encode(orderId)}"
+
+private const val NOTIFICATIONS = "notifications"
+
+private const val LOCATION_DETAIL_PATTERN = "location_detail/{locationId}"
+private fun locationDetailRoute(id: String) = "location_detail/${Uri.encode(id)}"
+private const val LOCATION_NEW = "location_new"
+
+private fun techReceiptRoute(orderId: String) = "tech_receipt/${Uri.encode(orderId)}"
+
+private fun reviewPickupRoute(orderId: String) = "review_pickup/${Uri.encode(orderId)}"
+
+private fun orderCodeRoute(orderId: String) = "order_code/${Uri.encode(orderId)}"
 
 private fun ordersRoute(
     preset: String? = null, query: String? = null,
@@ -69,7 +124,26 @@ fun GesKitNavGraph(
     }
     val soon: (String) -> Unit = { navController.navigate(Routes.comingSoon(it)) }
 
-    NavHost(navController, startDestination = Routes.LOGIN_PATTERN) {
+    NavHost(navController, startDestination = SPLASH) {
+        composable(SPLASH) {
+            SplashScreen(
+                onOnboarding = {
+                    navController.navigate(ONBOARDING) { popUpTo(SPLASH) { inclusive = true } }
+                },
+                onLogin = { banner ->
+                    navController.navigate(if (banner == null) Routes.login() else Routes.login(banner, "info")) {
+                        popUpTo(SPLASH) { inclusive = true }
+                    }
+                },
+            )
+        }
+        composable(ONBOARDING) {
+            OnboardingScreen(
+                onFinished = {
+                    navController.navigate(Routes.login()) { popUpTo(ONBOARDING) { inclusive = true } }
+                },
+            )
+        }
 
         composable(
             Routes.LOGIN_PATTERN,
@@ -103,10 +177,10 @@ fun GesKitNavGraph(
         composable(Routes.HOME_REQUESTER) {
             RequesterHomeScreen(
                 onNavigateTab = onTab,
-                onOpenNotifications = { soon("Notificações") },
-                onScanCode = { soon("Ler código") },
-                onReturn = { soon("Devolver") },
-                onTransfer = { soon("Repassar pedido") },
+                onOpenNotifications = { navController.navigate(NOTIFICATIONS) },
+                onScanCode = { navController.navigate(SCAN_PICKUP) },
+                onReturn = { id -> navController.navigate(returnCodeRoute(id)) },
+                onTransfer = { id -> navController.navigate(transferOrderRoute(id)) },
                 onOpenOrder = { id -> navController.navigate(orderDetailRoute(id)) },
             )
         }
@@ -162,9 +236,9 @@ fun GesKitNavGraph(
         composable(Routes.HOME_TECHNICIAN) {
             TechnicianHomeScreen(
                 onNavigateTab = onTab,
-                onOpenNotifications = { soon("Notificações") },
-                onNewOrder = { soon("Novo pedido") },
-                onReceiveEquipment = { soon("Receber equipamento") },
+                onOpenNotifications = { navController.navigate(NOTIFICATIONS) },
+                onNewOrder = { navController.navigate(NEW_ORDER) },
+                onReceiveEquipment = { navController.navigate(SCAN_RETURN) },
                 onOpenTodayRow = { preset ->
                     navController.navigate(ordersRoute(preset = preset)) { launchSingleTop = true }
                 },
@@ -182,23 +256,207 @@ fun GesKitNavGraph(
             ORDER_DETAIL_PATTERN,
             arguments = listOf(navArgument("orderId") { type = NavType.StringType }),
         ) { entry ->
+            val orderId = entry.arguments?.getString("orderId").orEmpty()
             OrderDetailScreen(
+                orderId = orderId,
+                onBack = { navController.popBackStack() },
+                onReturn = { navController.navigate(returnCodeRoute(orderId)) },
+                onTransfer = { navController.navigate(transferOrderRoute(orderId)) },
+                onAskHelp = { navController.navigate(askHelpRoute(orderId)) },
+                onReceive = { navController.navigate(checkReturnRoute(orderId)) },
+            )
+        }
+        composable(NEW_ORDER) {
+            NewOrderScreen(
+                onBack = { navController.popBackStack() },
+                onRegister = { navController.navigate(orderCodeRoute("ord-137")) },
+                onCancelled = { navController.popBackStack(Routes.HOME_TECHNICIAN, inclusive = false) },
+            )
+        }
+        composable(
+            ORDER_CODE_PATTERN,
+            arguments = listOf(navArgument("orderId") { type = NavType.StringType }),
+        ) { entry ->
+            val orderId = entry.arguments?.getString("orderId").orEmpty()
+            OrderCodeScreen(
+                orderId = orderId,
+                onBackToEdit = { navController.popBackStack() },
+                onPickedUp = {
+                    navController.navigate(techReceiptRoute(orderId)) { popUpTo(Routes.HOME_TECHNICIAN) }
+                },
+                onCancelled = { navController.popBackStack(Routes.HOME_TECHNICIAN, inclusive = false) },
+            )
+        }
+        composable(SCAN_PICKUP) {
+            ScanPickupScreen(
+                onBack = { navController.popBackStack() },
+                onFound = { id -> navController.navigate(reviewPickupRoute(id)) },
+            )
+        }
+        composable(
+            REVIEW_PICKUP_PATTERN,
+            arguments = listOf(navArgument("orderId") { type = NavType.StringType }),
+        ) { entry ->
+            ReviewPickupScreen(
                 orderId = entry.arguments?.getString("orderId").orEmpty(),
                 onBack = { navController.popBackStack() },
-                onReturn = { soon("Devolver") },
-                onTransfer = { soon("Repassar pedido") },
-                onAskHelp = { soon("Pedir ajuda para devolver") },
-                onReceive = { soon("Receber equipamento") },
+                // E11 pickup_confirmed/{orderId}?isTransfer=false ainda não existe
+                onConfirmed = { id ->
+                    navController.navigate(pickupConfirmedRoute(id)) { popUpTo(Routes.HOME_REQUESTER) }
+                },
+                onCancelled = { navController.popBackStack(Routes.HOME_REQUESTER, inclusive = false) },
+            )
+        }
+        composable(
+            PICKUP_CONFIRMED_PATTERN,
+            arguments = listOf(
+                navArgument("orderId") { type = NavType.StringType },
+                navArgument("isTransfer") { type = NavType.BoolType; defaultValue = false },
+            ),
+        ) { entry ->
+            val orderId = entry.arguments?.getString("orderId").orEmpty()
+            PickupConfirmedScreen(
+                orderId = orderId,
+                isTransfer = entry.arguments?.getBoolean("isTransfer") ?: false,
+                onViewOrder = {
+                    navController.navigate(orderDetailRoute(orderId)) { popUpTo(Routes.HOME_REQUESTER) }
+                },
+                onHome = { navController.popBackStack(Routes.HOME_REQUESTER, inclusive = false) },
+            )
+        }
+        composable(
+            TECH_RECEIPT_PATTERN,
+            arguments = listOf(navArgument("orderId") { type = NavType.StringType }),
+        ) { entry ->
+            TechnicianReceiptScreen(
+                orderId = entry.arguments?.getString("orderId").orEmpty(),
+                onNewOrder = { navController.navigate(NEW_ORDER) },
+                onHome = { navController.popBackStack(Routes.HOME_TECHNICIAN, inclusive = false) },
+            )
+        }
+        composable(
+            RETURN_CODE_PATTERN,
+            arguments = listOf(navArgument("orderId") { type = NavType.StringType }),
+        ) { entry ->
+            val orderId = entry.arguments?.getString("orderId").orEmpty()
+            ReturnCodeScreen(
+                orderId = orderId,
+                onBack = { navController.popBackStack() },
+                onBackToOrder = {
+                    if (!navController.popBackStack(ORDER_DETAIL_PATTERN, inclusive = false)) {
+                        navController.navigate(orderDetailRoute(orderId))
+                    }
+                },
+                onHome = { navController.popBackStack(Routes.HOME_REQUESTER, inclusive = false) },
+            )
+        }
+        composable(SCAN_RETURN) {
+            ScanReturnScreen(
+                onBack = { navController.popBackStack() },
+                onFound = { id -> navController.navigate(checkReturnRoute(id)) },
+            )
+        }
+        composable(
+            CHECK_RETURN_PATTERN,
+            arguments = listOf(navArgument("orderId") { type = NavType.StringType }),
+        ) { entry ->
+            CheckReturnScreen(
+                orderId = entry.arguments?.getString("orderId").orEmpty(),
+                onBack = { navController.popBackStack() },
+                onRegistered = { id, count ->
+                    navController.navigate(returnCompletedRoute(id, count)) { popUpTo(Routes.HOME_TECHNICIAN) }
+                },
+            )
+        }
+        composable(
+            RETURN_COMPLETED_PATTERN,
+            arguments = listOf(
+                navArgument("orderId") { type = NavType.StringType },
+                navArgument("problemsCount") { type = NavType.IntType; defaultValue = 0 },
+            ),
+        ) { entry ->
+            ReturnCompletedScreen(
+                orderId = entry.arguments?.getString("orderId").orEmpty(),
+                problemsCount = entry.arguments?.getInt("problemsCount") ?: 0,
+                onReceiveAnother = {
+                    navController.navigate(SCAN_RETURN) { popUpTo(Routes.HOME_TECHNICIAN) }
+                },
+                onHome = { navController.popBackStack(Routes.HOME_TECHNICIAN, inclusive = false) },
+            )
+        }
+        composable(
+            TRANSFER_ORDER_PATTERN,
+            arguments = listOf(navArgument("orderId") { type = NavType.StringType }),
+        ) { entry ->
+            val orderId = entry.arguments?.getString("orderId").orEmpty()
+            TransferOrderScreen(
+                orderId = orderId,
+                onBack = { navController.popBackStack() },
+                onSimulateScan = { id -> navController.navigate(receiveTransferRoute(id)) },
+                onCancelled = {
+                    navController.navigate(orderDetailRoute(orderId)) { popUpTo(Routes.HOME_REQUESTER) }
+                },
+            )
+        }
+        composable(
+            RECEIVE_TRANSFER_PATTERN,
+            arguments = listOf(navArgument("orderId") { type = NavType.StringType }),
+        ) { entry ->
+            ReceiveTransferScreen(
+                orderId = entry.arguments?.getString("orderId").orEmpty(),
+                onBack = { navController.popBackStack() },
+                onConfirmed = { id ->
+                    navController.navigate(pickupConfirmedRoute(id, isTransfer = true)) {
+                        popUpTo(Routes.HOME_REQUESTER)
+                    }
+                },
+                onCancelled = { navController.popBackStack(Routes.HOME_REQUESTER, inclusive = false) },
+            )
+        }
+        composable(
+            ASK_HELP_PATTERN,
+            arguments = listOf(navArgument("orderId") { type = NavType.StringType }),
+        ) { entry ->
+            val orderId = entry.arguments?.getString("orderId").orEmpty()
+            AskHelpScreen(
+                orderId = orderId,
+                onBack = { navController.popBackStack() },
+                onBackToOrder = {
+                    if (!navController.popBackStack(ORDER_DETAIL_PATTERN, inclusive = false)) {
+                        navController.navigate(orderDetailRoute(orderId))
+                    }
+                },
+            )
+        }
+        composable(NOTIFICATIONS) {
+            NotificationsScreen(
+                onBack = { navController.popBackStack() },
+                onOpenOrder = { id -> navController.navigate(orderDetailRoute(id)) },
+                onReturn = { id -> navController.navigate(returnCodeRoute(id)) },
             )
         }
         composable(Routes.LOCATIONS) {
-            ComingSoonScreen("Locais", { navController.popBackStack() }, NavTab.LOCAIS, onTab)
+            LocationsScreen(
+                onNavigateTab = onTab,
+                onOpenLocation = { id -> navController.navigate(locationDetailRoute(id)) },
+                onNewLocation = { navController.navigate(LOCATION_NEW) },
+            )
         }
         composable(
-            Routes.COMING_SOON,
-            arguments = listOf(navArgument("title") { type = NavType.StringType }),
+            LOCATION_DETAIL_PATTERN,
+            arguments = listOf(navArgument("locationId") { type = NavType.StringType }),
         ) { entry ->
-            ComingSoonScreen(entry.arguments?.getString("title").orEmpty(), { navController.popBackStack() })
+            LocationDetailScreen(
+                locationId = entry.arguments?.getString("locationId").orEmpty(),
+                onBack = { navController.popBackStack() },
+                onDeleted = { navController.popBackStack(Routes.LOCATIONS, inclusive = false) },
+            )
         }
-    }
+        composable(LOCATION_NEW) {
+            NewLocationScreen(
+                onBack = { navController.popBackStack() },
+                onSaved = { navController.popBackStack(Routes.LOCATIONS, inclusive = false) },
+            )
+        }
+}
 }
