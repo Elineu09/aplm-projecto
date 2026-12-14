@@ -80,7 +80,7 @@ fun RequesterHomeScreen(
                 OrderSummaryCard(order, { onOpenOrder(order.id) }, Modifier.padding(top = 8.dp))
             }
         }
-        FloatingNavBar(NavTab.INICIO, onNavigateTab, Modifier.align(Alignment.BottomCenter))
+        FloatingNavBar(NavTab.INICIO, onNavigateTab, Modifier.align(Alignment.BottomCenter), tabs = NavTab.forRole(ProfileRole.SOLICITANTE))
     }
 }
 

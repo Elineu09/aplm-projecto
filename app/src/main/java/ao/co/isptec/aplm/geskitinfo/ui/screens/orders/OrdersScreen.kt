@@ -98,7 +98,7 @@ fun OrdersScreen(
                 }
             }
         }
-        FloatingNavBar(NavTab.PEDIDOS, onNavigateTab, Modifier.align(Alignment.BottomCenter))
+        FloatingNavBar(NavTab.PEDIDOS, onNavigateTab, Modifier.align(Alignment.BottomCenter), tabs = NavTab.forRole(if (s.isTechnician) ProfileRole.TECNICO else ProfileRole.SOLICITANTE))
     }
 
     if (s.showFilters) {

@@ -98,7 +98,7 @@ fun ProfileScreen(
                 )
             }
         }
-        FloatingNavBar(NavTab.PERFIL, onNavigateTab, Modifier.align(Alignment.BottomCenter))
+        FloatingNavBar(NavTab.PERFIL, onNavigateTab, Modifier.align(Alignment.BottomCenter), tabs = NavTab.forRole(s.user?.role))
     }
 }
 

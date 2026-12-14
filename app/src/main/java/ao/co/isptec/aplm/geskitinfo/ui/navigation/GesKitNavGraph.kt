@@ -436,11 +436,15 @@ fun GesKitNavGraph(
             )
         }
         composable(Routes.LOCATIONS) {
-            LocationsScreen(
-                onNavigateTab = onTab,
-                onOpenLocation = { id -> navController.navigate(locationDetailRoute(id)) },
-                onNewLocation = { navController.navigate(LOCATION_NEW) },
-            )
+            if (user?.role == ProfileRole.TECNICO) {
+                LocationsScreen(
+                    onNavigateTab = onTab,
+                    onOpenLocation = { id -> navController.navigate(locationDetailRoute(id)) },
+                    onNewLocation = { navController.navigate(LOCATION_NEW) },
+                )
+            } else {
+                LaunchedEffect(Unit) { navController.popBackStack()}
+            }
         }
         composable(
             LOCATION_DETAIL_PATTERN,
@@ -458,5 +462,5 @@ fun GesKitNavGraph(
                 onSaved = { navController.popBackStack(Routes.LOCATIONS, inclusive = false) },
             )
         }
-}
+    }
 }

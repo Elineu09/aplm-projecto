@@ -56,11 +56,15 @@ enum class NavTab(val label: String, val icon: ImageVector) {
     INICIO("Início", Icons.Outlined.Home),
     PEDIDOS("Pedidos", Icons.Outlined.Assignment),
     LOCAIS("Locais", Icons.Outlined.LocationOn),
-    PERFIL("Perfil", Icons.Outlined.Person),
+    PERFIL("Perfil", Icons.Outlined.Person);
+
+    companion object {
+        fun forRole(role: ProfileRole?): List<NavTab> = if (role == ProfileRole.TECNICO) NavTab.entries.toList() else NavTab.entries.filter { it != LOCAIS }
+    }
 }
 
 @Composable
-fun FloatingNavBar(activeTab: NavTab, onSelect: (NavTab) -> Unit, modifier: Modifier = Modifier) {
+fun FloatingNavBar(activeTab: NavTab, onSelect: (NavTab) -> Unit, modifier: Modifier = Modifier, tabs: List<NavTab> = NavTab.entries,) {
     Row(
         modifier.navigationBarsPadding()
             .padding(horizontal = 12.dp).padding(bottom = 16.dp)
@@ -70,8 +74,8 @@ fun FloatingNavBar(activeTab: NavTab, onSelect: (NavTab) -> Unit, modifier: Modi
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        NavTab.entries.forEach { tab ->
-            val active = tab == activeTab
+        tabs.forEach { tab ->
+            val active = tab == activeTab   
             Column(
                 Modifier.size(72.dp, 52.dp).clip(RoundedCornerShape(26.dp))
                     .background(if (active) IsptecPrimary else Color.Transparent)
