@@ -2,7 +2,6 @@ package ao.co.isptec.aplm.geskitinfo.ui.screens.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import ao.co.isptec.aplm.geskitinfo.data.mock.MockRepository
 import ao.co.isptec.aplm.geskitinfo.data.model.*
 import ao.co.isptec.aplm.geskitinfo.data.repository.*
 import kotlinx.coroutines.flow.*
@@ -20,9 +19,9 @@ data class HomeUiState(
 }
 
 class HomeViewModel(
-    auth: AuthRepository = MockRepository,
-    orders: OrderRepository = MockRepository,
-    status: AppStatusRepository = MockRepository,
+    auth: AuthRepository = ServiceLocator.auth,
+    orders: OrderRepository = ServiceLocator.orders,
+    status: AppStatusRepository = ServiceLocator.status,
 ) : ViewModel() {
 
     val state: StateFlow<HomeUiState> = combine(

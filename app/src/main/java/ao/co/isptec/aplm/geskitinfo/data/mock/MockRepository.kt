@@ -25,7 +25,7 @@ object MockRepository : AuthRepository, OrderRepository, AppStatusRepository {
     private val _currentUser = MutableStateFlow<UserProfile?>(null)
     override val currentUser: StateFlow<UserProfile?> = _currentUser.asStateFlow()
 
-    override fun emailExists(email: String) = accounts.containsKey(email.trim().lowercase())
+    override suspend fun emailExists(email: String) = accounts.containsKey(email.trim().lowercase())
 
     override suspend fun login(email: String, password: String): AuthResult {
         delay(350)

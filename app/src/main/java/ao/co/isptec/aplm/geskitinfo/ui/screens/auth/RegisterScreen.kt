@@ -65,7 +65,6 @@ fun RegisterScreen(onBack: () -> Unit, onRegistered: () -> Unit, vm: RegisterVie
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 PrimaryButton(if (s.loading) "A criar conta…" else "Criar conta", vm::submit, enabled = s.canSubmit)
-                GesKitTextButton("Registar com Google", vm::registerWithGoogle, Modifier.fillMaxWidth(), enabled = !s.loading)
             }
         }
     }

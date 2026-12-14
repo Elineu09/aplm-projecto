@@ -16,12 +16,22 @@ data class UserProfile(
     val email: String,
     val department: String,
     val role: ProfileRole,
+    val id: Long = 0L,
 ) {
     val firstName: String get() = name.substringBefore(" ")
     val initials: String
         get() = name.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() }
 }
 
+enum class OrderEventType { REGISTADO, LEVANTADO, DEVOLVIDO, REPASSADO, ARQUIVADO }
+
+data class OrderEvent(
+    val type: OrderEventType,
+    val date: String,
+    val time: String,
+    val actorName: String?,
+    val targetName: String?,
+)
 data class Equipment(val id: String, val code: String, val name: String, val type: EquipmentType)
 
 data class Order(
@@ -36,6 +46,9 @@ data class Order(
     val dueTime: String = "16:00",
     val location: String = "Balcão do DTI, Reitoria",
     val overdueDays: Int = 0,
+    val technicianName: String = "",
+    val careNote: String? = null,
+    val events: List<OrderEvent> = emptyList(),
 ) {
     val summary: String
         get() = equipment.first().name + if (equipment.size > 1) " e mais ${equipment.size - 1}" else ""

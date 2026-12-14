@@ -22,7 +22,7 @@ import ao.co.isptec.aplm.geskitinfo.ui.screens.orders.OrdersScreen
 import ao.co.isptec.aplm.geskitinfo.ui.screens.orders.OrdersViewModel
 import ao.co.isptec.aplm.geskitinfo.ui.screens.placeholder.ComingSoonScreen
 import ao.co.isptec.aplm.geskitinfo.ui.screens.profile.ProfileScreen
-import ao.co.isptec.aplm.geskitinfo.viewmodel.GesKitAppStateViewModel
+import ao.co.isptec.aplm.geskitinfo.ui.screens.viewmodel.GesKitAppStateViewModel
 import ao.co.isptec.aplm.geskitinfo.ui.screens.orders.*
 import ao.co.isptec.aplm.geskitinfo.ui.screens.pickup.*
 import ao.co.isptec.aplm.geskitinfo.ui.screens.returnflow.*

@@ -3,7 +3,6 @@ package ao.co.isptec.aplm.geskitinfo.ui.screens.auth
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import ao.co.isptec.aplm.geskitinfo.core.isInstitutionalEmail
-import ao.co.isptec.aplm.geskitinfo.data.mock.MockRepository
 import ao.co.isptec.aplm.geskitinfo.data.model.*
 import ao.co.isptec.aplm.geskitinfo.data.repository.*
 import kotlinx.coroutines.flow.*
@@ -23,8 +22,8 @@ data class LoginUiState(
 }
 
 class LoginViewModel(
-    private val auth: AuthRepository = MockRepository,
-    status: AppStatusRepository = MockRepository,
+    private val auth: AuthRepository = ServiceLocator.auth,
+    status: AppStatusRepository = ServiceLocator.status,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(LoginUiState())

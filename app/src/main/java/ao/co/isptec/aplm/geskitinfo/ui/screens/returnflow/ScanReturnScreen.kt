@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import ao.co.isptec.aplm.geskitinfo.data.mock.MockRepository
 import ao.co.isptec.aplm.geskitinfo.data.model.OrderStatus
 import ao.co.isptec.aplm.geskitinfo.data.repository.OrderRepository
+import ao.co.isptec.aplm.geskitinfo.data.repository.ServiceLocator
 import ao.co.isptec.aplm.geskitinfo.ui.screens.orders.*
 import ao.co.isptec.aplm.geskitinfo.ui.screens.pickup.*
 
@@ -16,7 +17,7 @@ import ao.co.isptec.aplm.geskitinfo.ui.screens.pickup.*
 fun ScanReturnScreen(
     onBack: () -> Unit,
     onFound: (orderId: String) -> Unit,
-    orders: OrderRepository = MockRepository,
+    orders: OrderRepository = ServiceLocator.orders,
 ) {
     CodeScanScreen(
         title = "Receber equipamento",

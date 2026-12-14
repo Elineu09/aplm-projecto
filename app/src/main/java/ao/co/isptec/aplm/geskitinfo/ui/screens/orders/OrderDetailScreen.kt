@@ -56,24 +56,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 
-/* ------------------------------------------------------------------------------------------
- * E14: Detalhe do pedido (rota order_detail/{orderId})
- * ---------------------------------------------------------------------------------------- */
-
-/**
- * Dados que o zip ainda não modela (técnico que registou, horas, contacto do DTI).
- * Ficam aqui, num único sítio. O técnico é o mesmo do MockRepository (Luis Almeida).
- */
-private object DetailMock {
-    const val TECHNICIAN = "Luis Almeida"
-    const val TRANSFER_RECIPIENT = "Carlos Quissanga"
-    const val REGISTERED_TIME = "09:38"
-    const val PICKUP_TIME = "09:42"
-    const val RETURN_TIME = "15:12"
-    const val CARE_NOTE = "Equipamento frágil"
-    const val DTI_EMAIL = "dti@isptec.co.ao"
-    const val DTI_PHONE = "+244 226 690 412"
+/** Contacto do DTI. Mais tarde vem da configuração do servidor. */
+private object DtiContact {
+    const val EMAIL = "dti@isptec.co.ao"
+    const val PHONE = "+244 226 940 523"
 }
 
 enum class StepState { DONE, PENDING, LATE }
@@ -92,92 +80,107 @@ data class OrderDetailUiState(
 }
 
 class OrderDetailViewModel(
-    auth: AuthRepository = MockRepository,
-    orders: OrderRepository = MockRepository,
-    status: AppStatusRepository = MockRepository,
+    auth: AuthRepository = ServiceLocator.auth,
+    private val orders: OrderRepository = ServiceLocator.orders,
+    status: AppStatusRepository = ServiceLocator.status,
 ) : ViewModel() {
 
-    private val orderId = MutableStateFlow<String?>(null)
+    private var orderId: String? = null
+    private val order = MutableStateFlow<Order?>(null)
     private val loading = MutableStateFlow(true)
+    private val failed = MutableStateFlow(false)
     private var job: Job? = null
 
-    /** Simula a latência do servidor (estado "a carregar"). */
     fun load(id: String, force: Boolean = false) {
-        if (!force && orderId.value == id) return
-        orderId.value = id
+        if (!force && orderId == id) return
+        orderId = id
         loading.value = true
+        failed.value = false
         job?.cancel()
         job = viewModelScope.launch {
-            delay(350)
+            val result = try {
+                orders.getOrder(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            order.value = result
+            failed.value = result == null
             loading.value = false
         }
     }
 
-    fun retry() { orderId.value?.let { load(it, force = true) } }
+    fun retry() { orderId?.let { load(it, force = true) } }
 
     val state: StateFlow<OrderDetailUiState> = combine(
-        auth.currentUser, status.connection, orders.orders, orderId, loading,
-    ) { user, conn, all, id, isLoading ->
-        val order = all.firstOrNull { it.id == id }
+        auth.currentUser, status.connection, order, loading, failed,
+    ) { user, conn, o, isLoading, isFailed ->
         OrderDetailUiState(
-            loading = isLoading || id == null,
-            order = order,
-            error = !isLoading && id != null && order == null,
-            isTechnician = user?.role == ProfileRole.TECNICO,
-            connection = conn,
+            loading = isLoading, order = o, error = !isLoading && isFailed,
+            isTechnician = user?.role == ProfileRole.TECNICO, connection = conn,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), OrderDetailUiState())
 }
 
 /* ------------------------- dados derivados do pedido (zip) ------------------------- */
+private fun Order.event(type: OrderEventType) = events.lastOrNull { it.type == type }
 
-private fun Order.isLate() = status == OrderStatus.PENDENTE && delivery == DeliveryStatus.ATRASADA
+private fun Order.isLate(): Boolean = delivery == DeliveryStatus.ATRASADA
+private fun Order.closingEvent(): OrderEvent? = when (status) {
+    OrderStatus.PENDENTE -> null
+    OrderStatus.REPASSADO -> event(OrderEventType.REPASSADO)
+    OrderStatus.ARQUIVADO -> event(OrderEventType.ARQUIVADO) ?: event(OrderEventType.DEVOLVIDO)
+    OrderStatus.DEVOLVIDO -> event(OrderEventType.DEVOLVIDO)
+}
 
 private fun Order.steps(): List<StepUi> {
+    val registered = event(OrderEventType.REGISTADO)
+    val pickedUp = event(OrderEventType.LEVANTADO)
+    val closing = closingEvent()
     val third = when {
         isLate() -> StepUi("Devolvido", "Em atraso", StepState.LATE)
         status == OrderStatus.PENDENTE -> StepUi("Devolvido", "Por concluir", StepState.PENDING)
-        status == OrderStatus.REPASSADO -> StepUi("Repassado", DetailMock.RETURN_TIME, StepState.DONE)
-        else -> StepUi("Devolvido", DetailMock.RETURN_TIME, StepState.DONE)
+        status == OrderStatus.REPASSADO -> StepUi("Repassado", closing?.time.orEmpty(), StepState.DONE)
+        else -> StepUi("Devolvido", closing?.time.orEmpty(), StepState.DONE)
     }
     return listOf(
-        StepUi("Registado", DetailMock.REGISTERED_TIME, StepState.DONE),
-        StepUi("Levantado", DetailMock.PICKUP_TIME, StepState.DONE),
+        StepUi("Registado", registered?.time.orEmpty(), StepState.DONE),
+        if (pickedUp != null) StepUi("Levantado", pickedUp.time, StepState.DONE)
+        else StepUi("Levantado", "Por levantar", StepState.PENDING),
         third,
     )
 }
-
 private fun Order.infoRows(): List<InfoRow> = buildList {
-    add(InfoRow("Pedido feito em", "$registeredDate, ${DetailMock.REGISTERED_TIME}"))
-    add(InfoRow("Registado por", DetailMock.TECHNICIAN))
+    val registered = event(OrderEventType.REGISTADO)
+    add(InfoRow("Pedido feito em", registered?.let { "${it.date}, ${it.time}" } ?: registeredDate))
+    add(InfoRow("Registado por", technicianName.ifBlank { "—" }))
     add(InfoRow("Devolução prevista", "$dueDate, $dueTime"))
     add(InfoRow("Local de devolução", location))
-    add(InfoRow("Cuidados", DetailMock.CARE_NOTE, care = true))
-    when (status) {
-        OrderStatus.DEVOLVIDO, OrderStatus.ARQUIVADO -> {
-            add(InfoRow("Devolvido em", "$dueDate, ${DetailMock.RETURN_TIME}"))
-            add(InfoRow("Recebido por", DetailMock.TECHNICIAN))
+    careNote?.takeIf { it.isNotBlank() }?.let { add(InfoRow("Cuidados", it, care = true)) }
+    closingEvent()?.let { ev ->
+        when (status) {
+            OrderStatus.REPASSADO -> {
+                add(InfoRow("Repassado em", "${ev.date}, ${ev.time}"))
+                add(InfoRow("Recebido por", ev.targetName ?: "—"))
+            }
+            else -> {
+                add(InfoRow("Devolvido em", "${ev.date}, ${ev.time}"))
+                add(InfoRow("Recebido por", ev.actorName ?: "—"))
+            }
         }
-        OrderStatus.REPASSADO -> {
-            add(InfoRow("Repassado em", "$dueDate, ${DetailMock.RETURN_TIME}"))
-            add(InfoRow("Recebido por", DetailMock.TRANSFER_RECIPIENT))
-        }
-        OrderStatus.PENDENTE -> Unit
     }
 }
 
-private fun Order.timeline(): List<TimelineEvent> = buildList {
-    add(TimelineEvent(DetailMock.REGISTERED_TIME, registeredDate, "Pedido registado por ${DetailMock.TECHNICIAN}"))
-    add(TimelineEvent(DetailMock.PICKUP_TIME, registeredDate, "Levantado por $requesterName"))
-    when (status) {
-        OrderStatus.DEVOLVIDO ->
-            add(TimelineEvent(DetailMock.RETURN_TIME, dueDate, "Devolvido por $requesterName. Recebido por ${DetailMock.TECHNICIAN}"))
-        OrderStatus.REPASSADO ->
-            add(TimelineEvent(DetailMock.RETURN_TIME, dueDate, "Repassado a ${DetailMock.TRANSFER_RECIPIENT}"))
-        OrderStatus.ARQUIVADO ->
-            add(TimelineEvent(DetailMock.RETURN_TIME, dueDate, "Devolvido ao DTI após repasse. Pedido arquivado"))
-        OrderStatus.PENDENTE -> Unit
+private fun Order.timeline(): List<TimelineEvent> = events.map { e ->
+    val text = when (e.type) {
+        OrderEventType.REGISTADO -> "Pedido registado por ${e.actorName ?: technicianName}"
+        OrderEventType.LEVANTADO -> "Levantado por ${e.actorName ?: requesterName}"
+        OrderEventType.DEVOLVIDO -> "Devolvido por $requesterName. Recebido por ${e.actorName ?: "o DTI"}"
+        OrderEventType.REPASSADO -> "Repassado a ${e.targetName ?: "outro funcionário"}"
+        OrderEventType.ARQUIVADO -> "Devolvido ao DTI após repasse. Pedido arquivado"
     }
+    TimelineEvent(e.time, e.date, text)
 }
 
 private fun EquipmentType.label() = when (this) {
@@ -278,8 +281,9 @@ fun OrderDetailScreen(
                 // 5. Contactar o DTI
                 item {
                     ContactCard(
-                        onMail = { infoNotice = "Email preparado para ${DetailMock.DTI_EMAIL} com assunto ${order.code}." },
-                        onPhone = { infoNotice = "A marcar extensão do Balcão do DTI (${DetailMock.DTI_PHONE})." },
+                        technicianName = order.technicianName.ifBlank { "Balcão do DTI" },
+                        onMail = { infoNotice = "Email preparado para ${DtiContact.EMAIL} com assunto ${order.code}." },
+                        onPhone = { infoNotice = "A marcar extensão do Balcão do DTI (${DtiContact.PHONE})." },
                     )
                 }
                 // 6. Equipamentos
@@ -437,8 +441,8 @@ private fun InfoRowItem(row: InfoRow) {
 }
 
 @Composable
-private fun ContactCard(onMail: () -> Unit, onPhone: () -> Unit) {
-    val initials = DetailMock.TECHNICIAN.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() }
+private fun ContactCard(technicianName: String, onMail: () -> Unit, onPhone: () -> Unit) {
+    val initials = technicianName.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() }
     Row(
         Modifier.fillMaxWidth().heightIn(min = 72.dp)
             .background(IsptecPrimaryTint, GesKitShapes.HeroCard)
@@ -450,7 +454,7 @@ private fun ContactCard(onMail: () -> Unit, onPhone: () -> Unit) {
                 Text(initials, style = GesKitText.Item, color = IsptecTextPrimary)
             }
             Column(Modifier.weight(1f)) {
-                Text(DetailMock.TECHNICIAN, style = GesKitText.Item, color = IsptecTextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(technicianName, style = GesKitText.Item, color = IsptecTextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("Técnico do DTI", style = GesKitText.Caption, color = IsptecTextSecondary)
             }
         }
