@@ -3,9 +3,9 @@ package ao.co.isptec.aplm.geskitinfo.ui.screens.auth
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import ao.co.isptec.aplm.geskitinfo.core.*
-import ao.co.isptec.aplm.geskitinfo.data.mock.MockRepository
 import ao.co.isptec.aplm.geskitinfo.data.model.AuthResult
 import ao.co.isptec.aplm.geskitinfo.data.repository.AuthRepository
+import ao.co.isptec.aplm.geskitinfo.data.repository.ServiceLocator
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
@@ -28,7 +28,7 @@ data class RegisterUiState(
                 department != null && password.isValidPassword() && confirm == password && !loading
 }
 
-class RegisterViewModel(private val auth: AuthRepository = MockRepository) : ViewModel() {
+class RegisterViewModel(private val auth: AuthRepository = ServiceLocator.auth) : ViewModel() {
 
     val departments: List<String> = auth.departments
 
@@ -43,12 +43,13 @@ class RegisterViewModel(private val auth: AuthRepository = MockRepository) : Vie
     fun onEmailFocusLost() {
         val e = _state.value.email
         if (e.isBlank()) return
-        val error = when {
-            !e.isInstitutionalEmail() -> "Use o email @isptec.co.ao."
-            auth.emailExists(e) -> "Este email já tem conta."
-            else -> null
+        if (!e.isInstitutionalEmail()) {
+            _state.update { it.copy(emailError = "Use o email @isptec.co.ao.") }
+            return
         }
-        _state.update { it.copy(emailError = error) }
+        viewModelScope.launch {
+            if (auth.emailExists(e)) _state.update { it.copy(emailError = "Este email já tem conta.") }
+        }
     }
 
     fun openDepartmentSheet() = _state.update { it.copy(showDepartmentSheet = true) }

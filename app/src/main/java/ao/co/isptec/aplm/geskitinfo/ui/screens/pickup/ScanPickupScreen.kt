@@ -39,8 +39,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
-import ao.co.isptec.aplm.geskitinfo.data.mock.MockRepository
 import ao.co.isptec.aplm.geskitinfo.data.repository.OrderRepository
+import ao.co.isptec.aplm.geskitinfo.data.repository.ServiceLocator
 import ao.co.isptec.aplm.geskitinfo.ui.components.*
 import ao.co.isptec.aplm.geskitinfo.ui.theme.*
 import kotlinx.coroutines.delay
@@ -63,7 +63,7 @@ private const val PICKUP_ORDER_CODE = "PED-0137"
 fun ScanPickupScreen(
     onBack: () -> Unit,
     onFound: (orderId: String) -> Unit,
-    orders: OrderRepository = MockRepository,
+    orders: OrderRepository = ServiceLocator.orders,
 ) {
     CodeScanScreen(
         title = "Ler código",

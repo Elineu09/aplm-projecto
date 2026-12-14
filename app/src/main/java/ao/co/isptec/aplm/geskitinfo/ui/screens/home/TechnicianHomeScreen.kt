@@ -35,7 +35,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import ao.co.isptec.aplm.geskitinfo.data.mock.MockRepository
 import ao.co.isptec.aplm.geskitinfo.data.model.*
 import ao.co.isptec.aplm.geskitinfo.data.repository.*
 import ao.co.isptec.aplm.geskitinfo.ui.components.*
@@ -87,9 +86,9 @@ data class TechnicianHomeUiState(
 }
 
 class TechnicianHomeViewModel(
-    auth: AuthRepository = MockRepository,
-    orders: OrderRepository = MockRepository,
-    status: AppStatusRepository = MockRepository,
+    auth: AuthRepository = ServiceLocator.auth,
+    orders: OrderRepository = ServiceLocator.orders,
+    status: AppStatusRepository = ServiceLocator.status,
 ) : ViewModel() {
 
     /** Simula a latência do servidor para mostrar o estado "a carregar" (skeleton). */

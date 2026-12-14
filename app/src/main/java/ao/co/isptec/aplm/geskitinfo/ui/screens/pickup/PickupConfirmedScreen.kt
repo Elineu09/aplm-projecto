@@ -24,8 +24,8 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
-import ao.co.isptec.aplm.geskitinfo.data.mock.MockRepository
 import ao.co.isptec.aplm.geskitinfo.data.repository.OrderRepository
+import ao.co.isptec.aplm.geskitinfo.data.repository.ServiceLocator
 import ao.co.isptec.aplm.geskitinfo.ui.components.*
 import ao.co.isptec.aplm.geskitinfo.ui.theme.*
 
@@ -96,7 +96,7 @@ fun PickupConfirmedScreen(
     isTransfer: Boolean,
     onViewOrder: () -> Unit,
     onHome: () -> Unit,
-    orders: OrderRepository = MockRepository,
+    orders: OrderRepository = ServiceLocator.orders,
 ) {
     val all by orders.orders.collectAsState()
     val order = all.firstOrNull { it.id == orderId }

@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
 interface AuthRepository {
     val currentUser: StateFlow<UserProfile?>
     val departments: List<String>
-    fun emailExists(email: String): Boolean
+    suspend fun emailExists(email: String): Boolean
     suspend fun login(email: String, password: String): AuthResult
     suspend fun loginWithGoogle(): AuthResult
     suspend fun register(name: String, email: String, department: String, password: String): AuthResult
@@ -16,6 +16,9 @@ interface AuthRepository {
 
 interface OrderRepository {
     val orders: StateFlow<List<Order>>
+
+    suspend fun getOrder(id: String): Order? = orders.value.firstOrNull { it.id == id}
+    fun refresh() {}
 }
 
 interface AppStatusRepository {

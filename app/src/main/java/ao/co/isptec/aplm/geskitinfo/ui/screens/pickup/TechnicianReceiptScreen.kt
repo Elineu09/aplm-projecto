@@ -17,10 +17,10 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import ao.co.isptec.aplm.geskitinfo.data.mock.MockRepository
 import ao.co.isptec.aplm.geskitinfo.data.model.ConnectionMode
 import ao.co.isptec.aplm.geskitinfo.data.repository.AppStatusRepository
 import ao.co.isptec.aplm.geskitinfo.data.repository.OrderRepository
+import ao.co.isptec.aplm.geskitinfo.data.repository.ServiceLocator
 import ao.co.isptec.aplm.geskitinfo.ui.components.*
 import ao.co.isptec.aplm.geskitinfo.ui.theme.*
 
@@ -40,8 +40,8 @@ fun TechnicianReceiptScreen(
     orderId: String,
     onNewOrder: () -> Unit,
     onHome: () -> Unit,
-    orders: OrderRepository = MockRepository,
-    status: AppStatusRepository = MockRepository,
+    orders: OrderRepository = ServiceLocator.orders,
+    status: AppStatusRepository = ServiceLocator.status,
 ) {
     val all by orders.orders.collectAsState()
     val connection by status.connection.collectAsState()
