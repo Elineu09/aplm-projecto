@@ -1,6 +1,5 @@
 package ao.co.isptec.aplm.geskitinfo.ui.screens.orders
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,146 +31,23 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ao.co.isptec.aplm.geskitinfo.R
 import ao.co.isptec.aplm.geskitinfo.core.Dates
-import ao.co.isptec.aplm.geskitinfo.data.mock.MockRepository
 import ao.co.isptec.aplm.geskitinfo.data.model.*
-import ao.co.isptec.aplm.geskitinfo.data.repository.*
 import ao.co.isptec.aplm.geskitinfo.ui.components.*
 import ao.co.isptec.aplm.geskitinfo.ui.theme.*
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
 /* ------------------------------------------------------------------------------------------
  * E07: Novo pedido (rota new_order). Técnico compõe a lista de equipamentos.
  * ---------------------------------------------------------------------------------------- */
 
-data class Requester(val name: String, val email: String, val department: String)
-
-/** Dados que o zip ainda não modela (lista de solicitantes). O resto vem dos pedidos do MockRepository. */
-private object NewOrderMock {
-    /** Pedido que este ecrã "está a compor" (rascunho inicial = equipamentos do PED-0137 do zip). */
-    const val DRAFT_ORDER_CODE = "PED-0137"
-    val REQUESTERS = listOf(
-        Requester("Ana Mbala", "ana.mbala@isptec.co.ao", "Departamento de Engenharias e Tecnologias"),
-        Requester("Elineu Tomás", "20230812@isptec.co.ao", "Departamento de Tecnologia e Informação"),
-        Requester("Carlos Quissanga", "carlos.quissanga@isptec.co.ao", "Departamento de Geociências"),
-    )
-}
-
-data class NewOrderUiState(
-    val requester: Requester,
-    val editingRequester: Boolean = false,
-    val query: String = "",
-    val items: List<Equipment> = emptyList(),
-    val showManual: Boolean = false,
-    val digits: String = "",
-    val scanning: Boolean = false,
-    val notice: String? = null,
-    /** Dia de devolução (meia-noite UTC, como no DatePicker). */
-    val dueDay: Long? = null,
-    val dueHour: Int = 16,
-    val dueMinute: Int = 0,
-    @param:StringRes val dueError: Int? = null,
-    val problems: List<ProblemReport> = emptyList(),
-) {
-    /** Data/hora de devolução em milissegundos UTC (RN13). */
-    val dueAt: Long? get() = dueDay?.let { Dates.fromPicker(it, dueHour, dueMinute) }
-}
-
-class NewOrderViewModel(
-    orders: OrderRepository = MockRepository,
-    private val now: () -> Long = System::currentTimeMillis,
-) : ViewModel() {
-
-    private val all = orders.orders.value
-
-    /** Catálogo = todos os equipamentos que aparecem nos pedidos do zip (eq-1 a eq-6). */
-    private val catalog: List<Equipment> = all.flatMap { it.equipment }.distinctBy { it.id }.sortedBy { it.id }
-
-    /** Equipamentos emprestados noutros pedidos (Pendente ou Repassado), não disponíveis para este. */
-    private val lentElsewhere: Set<String> = all
-        .filter { it.code != NewOrderMock.DRAFT_ORDER_CODE && (it.status == OrderStatus.PENDENTE || it.status == OrderStatus.REPASSADO) }
-        .flatMap { o -> o.equipment.map { it.id } }
-        .toSet()
-
-    private val _state = MutableStateFlow(
-        NewOrderUiState(
-            requester = NewOrderMock.REQUESTERS.first(),
-            items = all.firstOrNull { it.code == NewOrderMock.DRAFT_ORDER_CODE }?.equipment.orEmpty(),
-        ),
-    )
-    val state: StateFlow<NewOrderUiState> = _state.asStateFlow()
-
-    fun editRequester() = _state.update { it.copy(editingRequester = true, query = "") }
-    fun onQuery(q: String) = _state.update { it.copy(query = q) }
-    fun pickRequester(r: Requester) = _state.update { it.copy(requester = r, editingRequester = false, query = "") }
-    fun toggleManual() = _state.update { it.copy(showManual = !it.showManual, digits = "", notice = null) }
-    fun onDigits(d: String) = _state.update { it.copy(digits = d) }
-    fun remove(eq: Equipment) = _state.update { s -> s.copy(items = s.items.filterNot { it.id == eq.id }, notice = null) }
-
-    fun onDueDay(day: Long) = _state.update { it.copy(dueDay = day).withDueError() }
-    fun onDueTime(hour: Int, minute: Int) = _state.update { s ->
-        // Escolher a hora antes da data não é erro: a data em falta só se assinala ao registar.
-        s.copy(dueHour = hour, dueMinute = minute).let { if (it.dueDay == null) it else it.withDueError() }
-    }
-
-    /** Valida o que só se confirma ao registar. Devolve true se o pedido pode seguir. */
-    fun validate(): Boolean {
-        _state.update { it.withDueError() }
-        return _state.value.dueError == null
-    }
-
-    private fun NewOrderUiState.withDueError(): NewOrderUiState {
-        val due = dueAt
-        return copy(
-            dueError = when {
-                due == null -> R.string.due_error_missing
-                due <= now() -> R.string.due_error_past
-                else -> null
-            },
-        )
-    }
-
-    /** Fica no estado do ecrã até haver gravação de problemas no Room. */
-    fun reportProblem(equipmentId: String, type: ProblemType, description: String) =
-        _state.update { it.copy(problems = it.problems + ProblemReport(equipmentId, type, description)) }
-
-    /** Simula a leitura do QR: 350 ms e adiciona o próximo equipamento disponível. */
-    fun scan() {
-        if (_state.value.scanning) return
-        viewModelScope.launch {
-            _state.update { it.copy(scanning = true, notice = null) }
-            delay(350)
-            _state.update { s ->
-                val next = catalog.firstOrNull { c -> c.id !in lentElsewhere && s.items.none { it.id == c.id } }
-                if (next == null) s.copy(scanning = false, notice = "Não há mais equipamentos disponíveis.")
-                else s.copy(scanning = false, items = s.items + next)
-            }
-        }
-    }
-
-    fun addManual() {
-        val code = "EQ-${_state.value.digits}"
-        _state.update { s ->
-            val eq = catalog.firstOrNull { it.code == code }
-            when {
-                eq == null -> s.copy(notice = "Código não encontrado. Confirme o número da etiqueta.")
-                eq.id in lentElsewhere || s.items.any { it.id == eq.id } -> s.copy(notice = "$code já está emprestado.")
-                else -> s.copy(items = s.items + eq, digits = "", showManual = false, notice = null)
-            }
-        }
-    }
-}
-
 @Composable
 fun NewOrderScreen(
     onBack: () -> Unit,
-    onRegister: () -> Unit,
+    onRegister: (orderId: String) -> Unit,
     onCancelled: () -> Unit,
     vm: NewOrderViewModel = viewModel(),
 ) {
@@ -183,6 +59,7 @@ fun NewOrderScreen(
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
 
+    LaunchedEffect(s.createdOrderId) { s.createdOrderId?.let { onRegister(it); vm.onNavigated() } }
     LaunchedEffect(problemSent) { if (problemSent) { delay(3000); problemSent = false } }
 
     Column(
@@ -201,20 +78,33 @@ fun NewOrderScreen(
             if (problemSent) item { InlineNotice(NoticeVariant.SUCCESS, "Problema registado.") }
 
             // 1. Solicitante
-            item { RequesterBlock(s, vm::editRequester, vm::onQuery, vm::pickRequester) }
+            item {
+                InputField(
+                    stringResource(R.string.requester_email), s.requesterEmail, vm::onRequesterEmail,
+                    placeholder = stringResource(R.string.requester_email_placeholder),
+                    keyboardType = KeyboardType.Email, enabled = !s.sending,
+                    error = s.requesterError?.let { stringResource(it) },
+                )
+            }
 
             // 2. Data e hora de devolução
             item { DueBlock(s, vm::onDueDay, vm::onDueTime) }
+            item {
+                InputField(
+                    stringResource(R.string.care_note), s.careNote, vm::onCareNote,
+                    placeholder = stringResource(R.string.care_note_placeholder), enabled = !s.sending,
+                )
+            }
 
             // 3. Leitor QR + entrada manual
             item {
                 Column {
-                    ScannerViewport(s.scanning, vm::scan)
+                    ScannerViewport(s.searching, vm::toggleManual)
                     Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.End) {
                         GesKitTextButton("Escrever código", vm::toggleManual)
                     }
                     if (s.showManual) {
-                        ManualCodeCard(s.digits, vm::onDigits, s.digits.length >= 4, vm::addManual)
+                        ManualCodeCard(s.digits, vm::onDigits, s.digits.length >= 4 && !s.searching, vm::addManual)
                     }
                 }
             }
@@ -247,12 +137,12 @@ fun NewOrderScreen(
             HorizontalDivider(thickness = 1.dp, color = IsptecLine)
             Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp)) {
                 PrimaryButton(
-                    "Registar pedido (${s.items.size})",
+                    if (s.sending) "A registar…" else "Registar pedido (${s.items.size})",
                     {
-                        if (vm.validate()) onRegister()
-                        else scope.launch { listState.animateScrollToItem(0) } // o erro pode estar fora do ecrã
+                        // o erro pode estar fora do ecrã
+                        if (!vm.submit()) scope.launch { listState.animateScrollToItem(0) }
                     },
-                    enabled = s.items.isNotEmpty(),
+                    enabled = s.items.isNotEmpty() && !s.sending,
                 )
             }
         }
@@ -289,45 +179,6 @@ fun NewOrderScreen(
 }
 
 /* ------------------------------ peças do ecrã ------------------------------ */
-
-@Composable
-private fun RequesterBlock(
-    s: NewOrderUiState, onEdit: () -> Unit, onQuery: (String) -> Unit, onPick: (Requester) -> Unit,
-) {
-    if (!s.editingRequester) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 72.dp).clip(GesKitShapes.Card).background(IsptecSurface)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            Arrangement.SpaceBetween, Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Solicitante", style = GesKitText.Caption, color = IsptecTextSecondary)
-                Text(s.requester.name, style = GesKitText.Item, color = IsptecTextPrimary)
-                Text(s.requester.department, style = GesKitText.BodySmall, color = IsptecTextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            GesKitTextButton("Alterar", onEdit)
-        }
-    } else {
-        val q = s.query.trim().lowercase()
-        val suggestions = NewOrderMock.REQUESTERS
-            .filter { q.isEmpty() || it.name.lowercase().contains(q) || it.email.lowercase().contains(q) }
-            .take(4)
-        Column(Modifier.fillMaxWidth().clip(GesKitShapes.Card).background(IsptecSurface).padding(14.dp)) {
-            InputField("Solicitante", s.query, onQuery, placeholder = "Procurar por nome ou email")
-            suggestions.forEach { r ->
-                HorizontalDivider(color = IsptecLine)
-                Column(
-                    Modifier.fillMaxWidth().heightIn(min = 52.dp)
-                        .clickable(role = Role.Button, onClick = { onPick(r) }).padding(vertical = 8.dp),
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(r.name, style = GesKitText.Item, color = IsptecTextPrimary)
-                    Text(r.email, style = GesKitText.Caption, color = IsptecTextSecondary)
-                }
-            }
-        }
-    }
-}
 
 @Composable
 private fun DueBlock(s: NewOrderUiState, onDay: (Long) -> Unit, onTime: (Int, Int) -> Unit) {
@@ -403,7 +254,7 @@ private fun ScannerViewport(scanning: Boolean, onClick: () -> Unit) {
             Modifier.size(28.dp).offset(y = (-10).dp), tint = Color.White.copy(alpha = 0.5f),
         )
         Text(
-            if (scanning) "A identificar…" else "Aponte ao QR do equipamento",
+            if (scanning) "A identificar…" else stringResource(R.string.equipment_scan_hint),
             style = GesKitText.BodySmall, color = Color.White,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
         )

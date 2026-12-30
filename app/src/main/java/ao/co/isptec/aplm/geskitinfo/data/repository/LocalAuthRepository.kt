@@ -22,7 +22,7 @@ class LocalAuthRepository(
     override val currentUser: StateFlow<UserProfile?> = _currentUser.asStateFlow()
     override val departments: List<String> = Departments.all
 
-    override suspend fun emailExists(email: String): Boolean = users.exists(email.trim())
+    suspend fun emailExists(email: String): Boolean = users.exists(email.trim())
 
     // O Room trata das suas próprias threads; Dispatchers.Default é para o cálculo do hash.
     override suspend fun login(email: String, password: String): AuthResult = withContext(Dispatchers.Default) {
@@ -52,11 +52,9 @@ class LocalAuthRepository(
             AuthResult.Success(user.copy(id = id).toModel())
         }
 
-    // Google fica para mais tarde
-    override suspend fun loginWithGoogle(): AuthResult =
-        AuthResult.Failure("Entrar com Google ainda não está disponível.")
-    override suspend fun registerWithGoogle(): AuthResult =
-        AuthResult.Failure("Registar com Google ainda não está disponível.")
+    /** Só o servidor consegue validar o token da Google. */
+    override suspend fun loginWithGoogle(idToken: String, department: String?): AuthResult =
+        AuthResult.Failure("Entrar com Google precisa de ligação ao servidor.")
 
     override fun logout() { _currentUser.value = null }
 }

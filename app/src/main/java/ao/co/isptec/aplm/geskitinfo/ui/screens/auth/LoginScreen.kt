@@ -8,13 +8,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ao.co.isptec.aplm.geskitinfo.data.model.ProfileRole
+import ao.co.isptec.aplm.geskitinfo.data.remote.requestGoogleIdToken
 import ao.co.isptec.aplm.geskitinfo.ui.components.*
 import ao.co.isptec.aplm.geskitinfo.ui.theme.*
+import kotlinx.coroutines.launch
 
 @Composable
 fun LoginScreen(
@@ -22,12 +25,18 @@ fun LoginScreen(
     bannerVariant: String?,
     onLoggedIn: (ProfileRole) -> Unit,
     onCreateAccount: () -> Unit,
+    onNeedsDepartment: () -> Unit,
     vm: LoginViewModel = viewModel(),
 ) {
     val s by vm.state.collectAsState()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(s.loggedInRole) {
         s.loggedInRole?.let { onLoggedIn(it); vm.onNavigated() }
+    }
+    LaunchedEffect(s.needsDepartment) {
+        if (s.needsDepartment) { vm.onDepartmentRequested(); onNeedsDepartment() }
     }
 
     Column(
@@ -72,7 +81,12 @@ fun LoginScreen(
         ) {
             PrimaryButton(if (s.loading) "A entrar…" else "Entrar", vm::login, enabled = s.canSubmit)
             SecondaryButton(
-                "Continuar com Google", vm::loginWithGoogle, enabled = !s.loading && !s.offline,
+                "Continuar com Google",
+                onClick = {
+                    vm.onGoogleStarted()
+                    scope.launch { vm.onGoogleResult(requestGoogleIdToken(context)) }
+                },
+                enabled = !s.loading && !s.offline,
                 leading = { Text("G", style = GesKitText.Item.copy(fontWeight = FontWeight.Bold), color = IsptecPrimary) },
             )
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.Center, Alignment.CenterVertically) {

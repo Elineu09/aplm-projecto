@@ -95,6 +95,7 @@ class TechnicianHomeViewModel(
     private val loading = MutableStateFlow(true)
 
     init {
+        orders.refresh()
         viewModelScope.launch {
             delay(350)
             loading.value = false

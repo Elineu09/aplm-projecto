@@ -2,6 +2,7 @@ package ao.co.isptec.aplm.geskitinfo.ui.navigation
 
 import android.net.Uri
 import androidx.compose.runtime.*
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -121,9 +122,22 @@ fun GesKitNavGraph(
     }
     val soon: (String) -> Unit = { navController.navigate(Routes.comingSoon(it)) }
 
+    // Sessão terminada (logout ou 401 do servidor): volta ao login a partir de qualquer ecrã
+    var hadSession by remember { mutableStateOf(false) }
+    LaunchedEffect(user) {
+        if (user != null) {
+            hadSession = true
+        } else if (hadSession) {
+            hadSession = false
+            navController.navigate(Routes.login()) { popUpTo(navController.graph.id) { inclusive = true } }
+        }
+    }
+
     NavHost(navController, startDestination = SPLASH) {
         composable(SPLASH) {
             SplashScreen(
+                hasSession = user != null,
+                onHome = { navController.navigate(homeRoute) { popUpTo(SPLASH) { inclusive = true } } },
                 onOnboarding = {
                     navController.navigate(ONBOARDING) { popUpTo(SPLASH) { inclusive = true } }
                 },
@@ -157,6 +171,7 @@ fun GesKitNavGraph(
                     navController.navigate(dest) { popUpTo(Routes.LOGIN_PATTERN) { inclusive = true } }
                 },
                 onCreateAccount = { navController.navigate(Routes.REGISTER) },
+                onNeedsDepartment = { navController.navigate(Routes.CHOOSE_DEPARTMENT) },
             )
         }
 
@@ -171,11 +186,16 @@ fun GesKitNavGraph(
             )
         }
 
-        composable(Routes.CHOOSE_DEPARTMENT) {
+        composable(Routes.CHOOSE_DEPARTMENT) { entry ->
+            // O token da Google está no LoginViewModel, que continua vivo por baixo deste ecrã
+            val loginEntry = remember(entry) { navController.getBackStackEntry(Routes.LOGIN_PATTERN) }
+            val loginVm = remember(loginEntry) { ViewModelProvider(loginEntry)[LoginViewModel::class.java] }
             ChooseDepartmentScreen(
                 onBack = { navController.popBackStack() },
-                // Etapa 3: concluir aqui o registo Google com o departamento escolhido.
-                onConfirmed = { navController.popBackStack() },
+                onConfirmed = { department ->
+                    loginVm.onDepartmentChosen(department)
+                    navController.popBackStack()
+                },
             )
         }
 
@@ -237,9 +257,7 @@ fun GesKitNavGraph(
         composable(Routes.PROFILE) {
             ProfileScreen(
                 onNavigateTab = onTab,
-                onLoggedOut = {
-                    navController.navigate(Routes.login()) { popUpTo(navController.graph.id) { inclusive = true } }
-                },
+                onLoggedOut = {}, // a navegação é feita pelo LaunchedEffect(user)
             )
         }
 
@@ -279,7 +297,7 @@ fun GesKitNavGraph(
         composable(NEW_ORDER) {
             NewOrderScreen(
                 onBack = { navController.popBackStack() },
-                onRegister = { navController.navigate(orderCodeRoute("ord-137")) },
+                onRegister = { id -> navController.navigate(orderCodeRoute(id)) },
                 onCancelled = { navController.popBackStack(Routes.HOME_TECHNICIAN, inclusive = false) },
             )
         }

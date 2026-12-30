@@ -33,6 +33,8 @@ internal object SplashMock {
 
 @Composable
 fun SplashScreen(
+    hasSession: Boolean,
+    onHome: () -> Unit,
     onOnboarding: () -> Unit,
     onLogin: (banner: String?) -> Unit,
 ) {
@@ -40,7 +42,9 @@ fun SplashScreen(
 
     var done by remember { mutableStateOf(false) }
     // 1.ª utilização: introdução. Se já a concluiu, vai direto ao login.
-    val next = { if (OnboardingMock.completed) onLogin(null) else onOnboarding() }
+    val next = {
+        if (hasSession) onHome() else if (OnboardingMock.completed) onLogin(null) else onOnboarding()
+    }
 
     LaunchedEffect(Unit) {
         if (SplashMock.simulateServerError) {

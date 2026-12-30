@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Assignment
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -20,12 +18,9 @@ import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
-import ao.co.isptec.aplm.geskitinfo.data.repository.OrderRepository
-import ao.co.isptec.aplm.geskitinfo.data.repository.ServiceLocator
+import androidx.lifecycle.viewmodel.compose.viewModel
 import ao.co.isptec.aplm.geskitinfo.ui.components.*
 import ao.co.isptec.aplm.geskitinfo.ui.theme.*
 
@@ -33,15 +28,6 @@ import ao.co.isptec.aplm.geskitinfo.ui.theme.*
  * E11: Levantamento confirmado, solicitante (rota pickup_confirmed/{orderId}?isTransfer=...)
  * Também define SuccessTick e ReceiptFooter, que o E12 reutiliza (mesmo package).
  * ---------------------------------------------------------------------------------------- */
-
-/** Dados que o zip ainda não modela. */
-private object E11Mock {
-    const val TECHNICIAN = "Luis Almeida"                       // técnico do MockRepository (igual ao E10)
-    const val REQUESTER_DEPT = "Engenharias e Tecnologias"
-    const val CARE_NOTE = "Transporte o portátil na mochila acolchoada. Não deixe equipamentos no carro."
-    /** Põe a true para ver o aviso "erro ao guardar localmente". */
-    var simulateLocalSaveError = false
-}
 
 /** Círculo verde-claro 56 dp com visto de 32 dp desenhado em 300 ms. */
 @Composable
@@ -96,12 +82,11 @@ fun PickupConfirmedScreen(
     isTransfer: Boolean,
     onViewOrder: () -> Unit,
     onHome: () -> Unit,
-    orders: OrderRepository = ServiceLocator.orders,
+    vm: ReceiptViewModel = viewModel(),
 ) {
-    val all by orders.orders.collectAsState()
-    val order = all.firstOrNull { it.id == orderId }
-    val clipboard = LocalClipboardManager.current
-    var copied by remember { mutableStateOf(false) }
+    LaunchedEffect(orderId) { vm.load(orderId) }
+    val s by vm.state.collectAsState()
+    val order = s.order
 
     Column(
         Modifier.fillMaxSize().background(IsptecCanvas).statusBarsPadding().navigationBarsPadding(),
@@ -128,20 +113,11 @@ fun PickupConfirmedScreen(
             }
 
             if (order == null) {
-                EmptyStateBlock(Icons.Outlined.Assignment, "Pedido não encontrado")
+                Text(
+                    s.error ?: "A carregar comprovativo…",
+                    style = GesKitText.Body, color = IsptecTextSecondary,
+                )
             } else {
-                // 2. Erro local ao guardar o comprovativo
-                if (E11Mock.simulateLocalSaveError) {
-                    InlineNotice(
-                        NoticeVariant.WARNING,
-                        "Guarde a referência ${order.code}. O comprovativo não ficou guardado no telemóvel.",
-                        actionLabel = if (copied) "Referência copiada" else "Copiar referência",
-                        onAction = {
-                            clipboard.setText(AnnotatedString(order.code))
-                            copied = true
-                        },
-                    )
-                }
                 // 3. Talão de comprovativo
                 TalaoCard(
                     barColor = IsptecSuccess,
@@ -159,11 +135,10 @@ fun PickupConfirmedScreen(
                     HorizontalDivider(thickness = 1.dp, color = IsptecLine)
                     ProofRow(
                         "Entregue por",
-                        if (isTransfer) "${order.requesterName}, ${E11Mock.REQUESTER_DEPT}"
-                        else "${E11Mock.TECHNICIAN}, técnico do DTI",
+                        "${order.technicianName}, técnico do DTI",
                     )
                     HorizontalDivider(thickness = 1.dp, color = IsptecLine)
-                    ProofRow("Cuidados", E11Mock.CARE_NOTE)
+                    ProofRow("Cuidados", order.careNote ?: "Devolva os equipamentos nas condições em que os recebeu.")
                 }
             }
         }

@@ -2,7 +2,6 @@ package ao.co.isptec.aplm.geskitinfo.ui.screens.profile
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import ao.co.isptec.aplm.geskitinfo.data.mock.MockRepository
 import ao.co.isptec.aplm.geskitinfo.data.model.*
 import ao.co.isptec.aplm.geskitinfo.data.repository.*
 import kotlinx.coroutines.flow.*
@@ -15,8 +14,8 @@ data class ProfileUiState(
 )
 
 class ProfileViewModel(
-    private val auth: AuthRepository = MockRepository,
-    private val status: AppStatusRepository = MockRepository,
+    private val auth: AuthRepository = ServiceLocator.auth,
+    private val status: AppStatusRepository = ServiceLocator.status,
 ) : ViewModel() {
 
     private val _info = MutableStateFlow<String?>(null)

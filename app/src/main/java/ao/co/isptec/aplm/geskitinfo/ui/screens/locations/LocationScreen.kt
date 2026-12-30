@@ -33,7 +33,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import ao.co.isptec.aplm.geskitinfo.data.mock.MockRepository
 import ao.co.isptec.aplm.geskitinfo.data.model.*
 import ao.co.isptec.aplm.geskitinfo.data.repository.*
 import ao.co.isptec.aplm.geskitinfo.ui.components.*
@@ -55,7 +54,7 @@ data class LocationDetailUiState(
     val isTechnician: Boolean = false,
 )
 
-class LocationDetailViewModel(auth: AuthRepository = MockRepository) : ViewModel() {
+class LocationDetailViewModel(auth: AuthRepository = ServiceLocator.auth) : ViewModel() {
 
     private data class Local(val id: String? = null, val loading: Boolean = true, val deleted: Boolean = false)
 
@@ -240,7 +239,7 @@ data class NewLocationUiState(
 private fun String.toCoord(min: Double, max: Double): Double? =
     trim().replace(',', '.').toDoubleOrNull()?.takeIf { it in min..max }
 
-class NewLocationViewModel(private val auth: AuthRepository = MockRepository) : ViewModel() {
+class NewLocationViewModel(private val auth: AuthRepository = ServiceLocator.auth) : ViewModel() {
 
     private val _state = MutableStateFlow(NewLocationUiState())
     val state: StateFlow<NewLocationUiState> = _state.asStateFlow()

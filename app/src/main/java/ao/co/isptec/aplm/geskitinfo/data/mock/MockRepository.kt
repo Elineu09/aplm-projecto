@@ -1,73 +1,10 @@
 package ao.co.isptec.aplm.geskitinfo.data.mock
 
-import ao.co.isptec.aplm.geskitinfo.core.isInstitutionalEmail
 import ao.co.isptec.aplm.geskitinfo.data.model.*
 import ao.co.isptec.aplm.geskitinfo.data.repository.*
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 
-object MockRepository : AuthRepository, OrderRepository, AppStatusRepository {
-
-    private const val DEFAULT_DEPT = "Departamento de Tecnologia e Informação"
-    private class Account(val profile: UserProfile, val password: String?)
-
-    override val departments = listOf(
-        DEFAULT_DEPT, "Departamento de Geociências", "Departamento de Engenharia e Tecnologia",
-        "Reitoria", "Serviços Administrativos", "Biblioteca", "Outra área",
-    )
-
-    private val accounts = mutableMapOf(
-        "20230812@isptec.co.ao" to Account(UserProfile("Elineu Tomás", "20230812@isptec.co.ao", DEFAULT_DEPT, ProfileRole.SOLICITANTE), null),
-        "luis.almeida@isptec.co.ao" to Account(UserProfile("Luis Almeida", "luis.almeida@isptec.co.ao", "Departamento de Tecnologias de Informação", ProfileRole.TECNICO), null),
-    )
-
-    // ---------- Auth ----------
-    private val _currentUser = MutableStateFlow<UserProfile?>(null)
-    override val currentUser: StateFlow<UserProfile?> = _currentUser.asStateFlow()
-
-    override suspend fun emailExists(email: String) = accounts.containsKey(email.trim().lowercase())
-
-    override suspend fun login(email: String, password: String): AuthResult {
-        delay(350)
-        val key = email.trim().lowercase()
-        val acc = accounts[key]
-        val profile = when {
-            acc == null -> UserProfile(nameFromEmail(key), key, DEFAULT_DEPT, ProfileRole.SOLICITANTE) // demo: aceita qualquer @isptec.co.ao
-            acc.password != null && acc.password != password ->
-                return AuthResult.Failure("Email ou palavra-passe incorrectos. Verifique e tente de novo.")
-            else -> acc.profile
-        }
-        _currentUser.value = profile
-        return AuthResult.Success(profile)
-    }
-
-    override suspend fun loginWithGoogle(): AuthResult {
-        delay(350)
-        val p = accounts.getValue("20230812@isptec.co.ao").profile
-        _currentUser.value = p
-        return AuthResult.Success(p)
-    }
-
-    override suspend fun register(name: String, email: String, department: String, password: String): AuthResult {
-        delay(400)
-        val key = email.trim().lowercase()
-        if (!key.isInstitutionalEmail()) return AuthResult.Failure("Use o email @isptec.co.ao.", true)
-        if (accounts.containsKey(key)) return AuthResult.Failure("Este email já tem conta.", true)
-        val p = UserProfile(name.trim(), key, department, ProfileRole.SOLICITANTE)
-        accounts[key] = Account(p, password)
-        return AuthResult.Success(p)
-    }
-
-    override suspend fun registerWithGoogle(): AuthResult {
-        delay(400)
-        return AuthResult.Success(accounts.getValue("20230812@isptec.co.ao").profile)
-    }
-
-    override fun logout() { _currentUser.value = null }
-
-    private fun nameFromEmail(email: String) =
-        email.substringBefore("@").split(".", "_").filter { it.isNotBlank() }
-            .joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
+object MockRepository : OrderRepository, AppStatusRepository {
 
     // ---------- Estado da app ----------
     private val _connection = MutableStateFlow(ConnectionMode.ONLINE)

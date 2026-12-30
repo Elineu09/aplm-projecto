@@ -29,6 +29,8 @@ class OrdersViewModel(
     orders: OrderRepository = ServiceLocator.orders,
 ) : ViewModel() {
 
+    init { orders.refresh() }
+
     private val _filter = MutableStateFlow(OrdersFilter())
     private val _showSheet = MutableStateFlow(false)
 

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.view.WindowManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -11,7 +12,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -26,69 +26,19 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import ao.co.isptec.aplm.geskitinfo.data.mock.MockRepository
 import ao.co.isptec.aplm.geskitinfo.data.model.*
-import ao.co.isptec.aplm.geskitinfo.data.repository.*
 import ao.co.isptec.aplm.geskitinfo.ui.components.*
 import ao.co.isptec.aplm.geskitinfo.ui.theme.*
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.*
-import kotlinx.coroutines.launch
 
 /* ------------------------------------------------------------------------------------------
  * E08: Código do pedido (rota order_code/{orderId}). O técnico mostra o QR ao solicitante.
  * ---------------------------------------------------------------------------------------- */
 
-/** Dados que o zip ainda não modela: departamento do solicitante. */
-private object OrderCodeMock {
-    const val REQUESTER_DEPARTMENT = "Engenharias e Tecnologias"
-}
-
 private val CodeLarge = GesKitText.Code.copy(fontSize = 32.sp, lineHeight = 40.sp, letterSpacing = 2.sp)
-
-data class OrderCodeUiState(
-    val loading: Boolean = true,
-    val order: Order? = null,
-    val error: Boolean = false,
-)
-
-class OrderCodeViewModel(orders: OrderRepository = MockRepository) : ViewModel() {
-
-    private val orderId = MutableStateFlow<String?>(null)
-    private val loading = MutableStateFlow(true)
-    private var job: Job? = null
-
-    /** Simula a geração do código (350 ms) para mostrar o estado "A gerar código…". */
-    fun load(id: String, force: Boolean = false) {
-        if (!force && orderId.value == id) return
-        orderId.value = id
-        loading.value = true
-        job?.cancel()
-        job = viewModelScope.launch {
-            delay(350)
-            loading.value = false
-        }
-    }
-
-    fun retry() { orderId.value?.let { load(it, force = true) } }
-
-    val state: StateFlow<OrderCodeUiState> = combine(orders.orders, orderId, loading) { all, id, isLoading ->
-        val order = all.firstOrNull { it.id == id }
-        OrderCodeUiState(
-            loading = isLoading || id == null,
-            order = order,
-            error = !isLoading && id != null && order == null,
-        )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), OrderCodeUiState())
-}
 
 @Composable
 fun OrderCodeScreen(
@@ -100,15 +50,27 @@ fun OrderCodeScreen(
 ) {
     val s by vm.state.collectAsState()
     var showCancel by remember { mutableStateOf(false) }
+    var leaving by remember { mutableStateOf(false) }
+    // O servidor não altera pedidos: voltar para editar cancela este e regista-se outro com a mesma lista
+    val backToEdit = {
+        if (s.order == null) onBackToEdit() else { leaving = true; vm.cancel(onBackToEdit) }
+    }
 
     LaunchedEffect(orderId) { vm.load(orderId) }
     KeepBrightnessMax()
 
     val order = s.order
-    val ready = !s.loading && !s.error
+    val ready = !s.loading && !s.error && !s.working
+
+    BackHandler(onBack = backToEdit)
+
+    LaunchedEffect(s.message) { if (s.message != null) leaving = false } // o cancelamento falhou
+    LaunchedEffect(s.pickedUp) { if (s.pickedUp) onPickedUp() }
+    // Cancelado no telemóvel do solicitante (aqui, os botões tratam da navegação)
+    LaunchedEffect(s.cancelled) { if (s.cancelled && !leaving) onCancelled() }
 
     Column(Modifier.fillMaxSize().background(IsptecCanvas).statusBarsPadding().navigationBarsPadding()) {
-        InternalHeader(title = "Pedido registado", onBack = onBackToEdit)
+        InternalHeader(title = "Pedido registado", onBack = backToEdit)
 
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState())
@@ -117,9 +79,11 @@ fun OrderCodeScreen(
         ) {
             if (s.error) {
                 InlineNotice(
-                    NoticeVariant.ERROR, "Não foi possível gerar o código.",
+                    NoticeVariant.ERROR, s.message ?: "Não foi possível abrir o pedido.",
                     actionLabel = "Tentar de novo", onAction = vm::retry,
                 )
+            } else {
+                s.message?.let { InlineNotice(NoticeVariant.ERROR, it) }
             }
 
             // Talão grande: a perfuração (68%) cai na margem branca inferior do QR
@@ -131,7 +95,7 @@ fun OrderCodeScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 20.dp),
             ) {
                 Text("Para ${order?.requesterName.orEmpty()}", style = GesKitText.Item, color = IsptecTextPrimary)
-                Text(OrderCodeMock.REQUESTER_DEPARTMENT, style = GesKitText.BodySmall, color = IsptecTextSecondary)
+                Text(order?.requesterDepartment.orEmpty(), style = GesKitText.BodySmall, color = IsptecTextSecondary)
                 Spacer(Modifier.height(12.dp))
 
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -143,9 +107,7 @@ fun OrderCodeScreen(
                     } else {
                         QRCodeCanvas(
                             value = order?.code ?: "PED-0000",
-                            modifier = Modifier
-                                .alpha(if (s.error) 0.3f else 1f)
-                                .clickable(enabled = ready, onClickLabel = "Simular leitura do solicitante", role = Role.Button, onClick = onPickedUp),
+                            modifier = Modifier.alpha(if (s.error) 0.3f else 1f),
                         )
                     }
                 }
@@ -169,9 +131,9 @@ fun OrderCodeScreen(
                 Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                PrimaryButton("Levantar em meu nome", onPickedUp, enabled = ready)
+                PrimaryButton("Levantar em meu nome", vm::pickupMyself, enabled = ready)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GesKitTextButton("Adicionar equipamentos", onBackToEdit, Modifier.weight(1f))
+                    GesKitTextButton("Adicionar equipamentos", backToEdit, Modifier.weight(1f), enabled = ready)
                     GesKitTextButton("Cancelar pedido", { showCancel = true }, Modifier.weight(1f), destructive = true)
                 }
             }
@@ -183,7 +145,7 @@ fun OrderCodeScreen(
         ConfirmActionSheet(
             title = "Cancelar este pedido?", message = "A lista de equipamentos será descartada.",
             confirmLabel = "Cancelar pedido", dismissLabel = "Continuar a editar",
-            onConfirm = { showCancel = false; onCancelled() },
+            onConfirm = { showCancel = false; leaving = true; vm.cancel(onCancelled) },
             onDismiss = { showCancel = false },
         )
     }

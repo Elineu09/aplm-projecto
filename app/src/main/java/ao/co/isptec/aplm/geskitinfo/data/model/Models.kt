@@ -41,6 +41,8 @@ data class ProblemReport(val equipmentId: String, val type: ProblemType, val des
 
 data class Equipment(val id: String, val code: String, val name: String, val type: EquipmentType)
 
+data class AvailableEquipment(val equipment: Equipment, val available: Boolean)
+
 data class Order(
     val id: String,
     val code: String,
@@ -58,6 +60,10 @@ data class Order(
     val events: List<OrderEvent> = emptyList(),
     /** Comparar o dono do pedido por aqui, nunca pelo nome. */
     val requesterId: Long = 0L,
+    val requesterDepartment: String = "",
+    val registeredAt: Long = 0L,
+    val pickedUpAt: Long? = null,         // null = por levantar
+    val cancelledAt: Long? = null,
 ) {
     val summary: String
         get() = equipment.first().name + if (equipment.size > 1) " e mais ${equipment.size - 1}" else ""
@@ -79,4 +85,7 @@ data class UserSettings(val remindersInOffice: Boolean = true, val overdueAlerts
 sealed interface AuthResult {
     data class Success(val user: UserProfile) : AuthResult
     data class Failure(val message: String, val onEmailField: Boolean = false) : AuthResult
+
+    /** Primeira entrada com Google: falta escolher o departamento. */
+    data object NeedsDepartment : AuthResult
 }

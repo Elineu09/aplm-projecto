@@ -11,7 +11,7 @@ object Routes {
     const val ORDERS = "orders"
     const val LOCATIONS = "locations"
     const val PROFILE = "profile"
-    /** Ainda sem ligação: abre a seguir ao registo Google, na etapa 3. */
+    /** Abre a seguir à primeira entrada com Google, por cima do login. */
     const val CHOOSE_DEPARTMENT = "choose_department"
     const val HELP_REQUESTS = "help_requests"
     const val SCAN_CODE_PATTERN = "scan_code?type={type}"

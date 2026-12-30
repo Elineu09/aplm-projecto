@@ -13,6 +13,14 @@
     </plurals>
     <string name="equipment_section">Equipamentos (%1$d)</string>
 
+    <!-- Novo pedido: solicitante e equipamentos -->
+    <string name="requester_email">Email do solicitante</string>
+    <string name="requester_email_placeholder">nome@isptec.co.ao</string>
+    <string name="requester_error">Indique o email @isptec.co.ao do solicitante.</string>
+    <string name="care_note">Cuidados (opcional)</string>
+    <string name="care_note_placeholder">Ex.: equipamento frágil</string>
+    <string name="equipment_scan_hint">Toque para escrever o código da etiqueta</string>
+
     <!-- Novo pedido: data de devolução -->
     <string name="due_section">Devolução</string>
     <string name="due_date">Data</string>

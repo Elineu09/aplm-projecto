@@ -24,6 +24,8 @@ class HomeViewModel(
     status: AppStatusRepository = ServiceLocator.status,
 ) : ViewModel() {
 
+    init { orders.refresh() }
+
     val state: StateFlow<HomeUiState> = combine(
         auth.currentUser, status.connection, status.unreadNotifications, orders.orders
     ) { user, conn, unread, all ->

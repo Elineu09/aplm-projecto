@@ -15,7 +15,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** O ecrã só fica ligado à app com o registo Google (etapa 3); até lá é este teste que o cobre. */
+/** Este ecrã só abre na primeira entrada com Google, difícil de repetir à mão; este teste cobre-o. */
 @RunWith(AndroidJUnit4::class)
 class ChooseDepartmentScreenTest {
     @get:Rule
