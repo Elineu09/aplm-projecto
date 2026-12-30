@@ -27,8 +27,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.platform.LocalConfiguration
 
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
@@ -50,7 +48,7 @@ private fun GesKitSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.
 }
 
 @Composable
-private fun RadioDot(selected: Boolean) {
+fun RadioDot(selected: Boolean) {
     Box(
         Modifier.size(24.dp).border(2.dp, if (selected) IsptecPrimary else IsptecTextDisabled, CircleShape),
         contentAlignment = Alignment.Center,
@@ -215,16 +213,16 @@ fun EquipmentDetailSheet(equipment: Equipment, stateLabel: String, onClose: () -
     }
 }
 
-private val problemTypes = listOf("Não liga", "Ecrã danificado", "Falta acessório", "Bateria", "Teclado ou rato", "Outro")
-
 /** BS2: reportar problema (85% do ecrã). */
 @Composable
-fun ReportProblemSheet(equipment: Equipment, onCancel: () -> Unit, onSend: () -> Unit) {
+fun ReportProblemSheet(
+    equipment: Equipment, onCancel: () -> Unit,
+    onSend: (type: ProblemType, description: String) -> Unit,
+) {
     val sheetHeight = (LocalConfiguration.current.screenHeightDp * 0.85f).dp
-    var type by remember { mutableStateOf<String?>(null) }
+    var type by remember { mutableStateOf<ProblemType?>(null) }
     var description by remember { mutableStateOf("") }
     var descFocused by remember { mutableStateOf(false) }
-    var photoAttached by remember { mutableStateOf(false) } // simulado: não abre câmara nem galeria
     GesKitSheet(onCancel) {
         Column(Modifier.height(sheetHeight)) {
             // Cabeçalho
@@ -243,7 +241,7 @@ fun ReportProblemSheet(equipment: Equipment, onCancel: () -> Unit, onSend: () ->
                 Modifier.weight(1f).verticalScroll(rememberScrollState())
                     .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
             ) {
-                problemTypes.forEachIndexed { i, t ->
+                ProblemType.entries.forEachIndexed { i, t ->
                     if (i > 0) HorizontalDivider(thickness = 1.dp, color = IsptecLine)
                     Row(
                         Modifier.fillMaxWidth().height(48.dp)
@@ -252,7 +250,7 @@ fun ReportProblemSheet(equipment: Equipment, onCancel: () -> Unit, onSend: () ->
                     ) {
                         RadioDot(type == t)
                         Spacer(Modifier.width(12.dp))
-                        Text(t, style = GesKitText.Body, color = IsptecTextPrimary)
+                        Text(t.label, style = GesKitText.Body, color = IsptecTextPrimary)
                     }
                 }
                 Spacer(Modifier.height(20.dp))
@@ -285,45 +283,6 @@ fun ReportProblemSheet(equipment: Equipment, onCancel: () -> Unit, onSend: () ->
                         modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 8.dp),
                     )
                 }
-                Spacer(Modifier.height(20.dp))
-                Text("Foto do equipamento (opcional)", style = GesKitText.LabelField, color = IsptecTextPrimary)
-                Spacer(Modifier.height(8.dp))
-                if (!photoAttached) {
-                    Column(
-                        Modifier.fillMaxWidth().heightIn(min = 96.dp)
-                            .drawBehind {
-                                drawRoundRect(
-                                    color = IsptecLine,
-                                    cornerRadius = CornerRadius(12.dp.toPx()),
-                                    style = Stroke(
-                                        width = 1.5.dp.toPx(),
-                                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10.dp.toPx(), 6.dp.toPx())),
-                                    ),
-                                )
-                            }
-                            .padding(14.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(Icons.Outlined.CameraAlt, null, Modifier.size(24.dp), tint = IsptecTextSecondary)
-                        Text("Tirar foto ou escolher da galeria", style = GesKitText.BodySmall, color = IsptecTextSecondary)
-                        SecondaryButton("Escolher foto", { photoAttached = true }, Modifier.height(40.dp))
-                    }
-                } else {
-                    Box(Modifier.size(80.dp)) {
-                        Box(
-                            Modifier.align(Alignment.BottomStart).size(72.dp)
-                                .background(IsptecSurface2, GesKitShapes.Image)
-                                .border(1.dp, IsptecLine, GesKitShapes.Image),
-                            contentAlignment = Alignment.Center,
-                        ) { Icon(Icons.Outlined.Image, null, Modifier.size(28.dp), tint = IsptecTextSecondary) }
-                        Box(
-                            Modifier.align(Alignment.TopEnd).size(28.dp).clip(CircleShape).background(IsptecPrimary)
-                                .clickable(onClickLabel = "Remover foto", role = Role.Button) { photoAttached = false },
-                            contentAlignment = Alignment.Center,
-                        ) { Icon(Icons.Outlined.Close, "Remover foto", Modifier.size(16.dp), tint = Color.White) }
-                    }
-                }
                 Spacer(Modifier.height(8.dp))
             }
             // Rodapé fixo
@@ -333,7 +292,10 @@ fun ReportProblemSheet(equipment: Equipment, onCancel: () -> Unit, onSend: () ->
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 SecondaryButton("Cancelar", onCancel, Modifier.weight(1f))
-                PrimaryButton("Enviar relatório", onSend, Modifier.weight(2f), enabled = type != null)
+                PrimaryButton(
+                    "Enviar relatório", { type?.let { onSend(it, description.trim()) } },
+                    Modifier.weight(2f), enabled = type != null,
+                )
             }
         }
     }

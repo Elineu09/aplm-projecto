@@ -80,14 +80,18 @@ fun InputField(
 }
 
 @Composable
-fun SelectField(label: String, value: String?, placeholder: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun SelectField(
+    label: String, value: String?, placeholder: String, onClick: () -> Unit,
+    modifier: Modifier = Modifier, isError: Boolean = false,
+) {
+    val borderColor = when { isError -> IsptecError; value != null -> IsptecPrimary; else -> IsptecLine }
     Column(modifier) {
         Text(label, style = GesKitText.LabelField, color = IsptecTextPrimary)
         Spacer(Modifier.height(8.dp))
         Row(
             Modifier.fillMaxWidth().height(Dimens.FieldHeight)
                 .clip(GesKitShapes.Field).background(IsptecSurface)
-                .border(1.dp, if (value != null) IsptecPrimary else IsptecLine, GesKitShapes.Field)
+                .border(if (isError) 2.dp else 1.dp, borderColor, GesKitShapes.Field)
                 .clickable(role = Role.Button, onClick = onClick)
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,

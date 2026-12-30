@@ -7,6 +7,10 @@ enum class OrderStatus(val label: String) {
 enum class DeliveryStatus { NORMAL, ATRASADA }
 enum class ConnectionMode { ONLINE, WIFI_DIRECT, OFFLINE }
 enum class EquipmentType { PORTATIL, PROJECTOR, CABO, ADAPTADOR, EXTENSAO }
+enum class ProblemType(val label: String) {
+    NAO_LIGA("Não liga"), ECRA_DANIFICADO("Ecrã danificado"), FALTA_ACESSORIO("Falta acessório"),
+    BATERIA("Bateria"), TECLADO_RATO("Teclado ou rato"), OUTRO("Outro")
+}
 enum class OrderSort(val label: String) {
     RECENTES("Mais recentes"), ANTIGOS("Mais antigos"), ENTREGA("Entrega mais próxima")
 }
@@ -32,6 +36,9 @@ data class OrderEvent(
     val actorName: String?,
     val targetName: String?,
 )
+/** Problema relatado num equipamento, no levantamento ou na devolução. */
+data class ProblemReport(val equipmentId: String, val type: ProblemType, val description: String)
+
 data class Equipment(val id: String, val code: String, val name: String, val type: EquipmentType)
 
 data class Order(
@@ -49,6 +56,8 @@ data class Order(
     val technicianName: String = "",
     val careNote: String? = null,
     val events: List<OrderEvent> = emptyList(),
+    /** Comparar o dono do pedido por aqui, nunca pelo nome. */
+    val requesterId: Long = 0L,
 ) {
     val summary: String
         get() = equipment.first().name + if (equipment.size > 1) " e mais ${equipment.size - 1}" else ""

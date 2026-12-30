@@ -17,8 +17,7 @@ interface AuthRepository {
 interface OrderRepository {
     val orders: StateFlow<List<Order>>
 
-    suspend fun getOrder(id: String): Order? = orders.value.firstOrNull { it.id == id}
-    fun refresh() {}
+    suspend fun getOrder(id: String): Order? = orders.value.firstOrNull { it.id == id }
 }
 
 interface AppStatusRepository {

@@ -2,7 +2,9 @@ package ao.co.isptec.aplm.geskitinfo.data.repository
 
 import android.content.Context
 import android.content.pm.ApplicationInfo
-import ao.co.isptec.aplm.geskitinfo.data.local.*
+import androidx.room.Room
+import ao.co.isptec.aplm.geskitinfo.data.local.DemoSeeder
+import ao.co.isptec.aplm.geskitinfo.data.local.GesKitDatabase
 import ao.co.isptec.aplm.geskitinfo.data.mock.MockRepository
 
 object ServiceLocator {
@@ -16,10 +18,12 @@ object ServiceLocator {
 
     fun init(context: Context) {
         if (::auth.isInitialized) return
-        val helper = GesKitDbHelper(context)
-        val orderDao = OrderDao(helper)
+        val db = Room.databaseBuilder(context.applicationContext, GesKitDatabase::class.java, GesKitDatabase.NAME)
+            .addCallback(DemoSeeder.ReferenceData)
+            .build()
         val debuggable = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
-        auth = LocalAuthRepository(UserDao(helper), if (debuggable) DemoSeeder(helper, orderDao) else null)
-        orders = LocalOrderRepository(orderDao, auth)
+        val demoSeeder = if (debuggable) DemoSeeder(db.userDao(), db.equipmentDao(), db.orderDao()) else null
+        auth = LocalAuthRepository(db.userDao(), demoSeeder)
+        orders = LocalOrderRepository(db.orderDao(), auth)
     }
 }

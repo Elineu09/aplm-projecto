@@ -1,5 +1,6 @@
 package ao.co.isptec.aplm.geskitinfo.ui.components
 
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
@@ -53,6 +54,18 @@ fun InlineNotice(
             }
         }
     }
+}
+
+/** Bloco cinzento com pulsação suave, para o estado "a carregar". */
+@Composable
+fun SkeletonBlock(modifier: Modifier = Modifier, shape: Shape = GesKitShapes.Card) {
+    val transition = rememberInfiniteTransition(label = "skeleton")
+    val pulse by transition.animateFloat(
+        initialValue = 0.6f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1200), RepeatMode.Reverse),
+        label = "skeletonAlpha",
+    )
+    Box(modifier.alpha(pulse).background(IsptecSurface2, shape))
 }
 
 @Composable

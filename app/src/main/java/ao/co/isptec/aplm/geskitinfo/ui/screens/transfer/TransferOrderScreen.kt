@@ -7,7 +7,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -34,7 +33,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import ao.co.isptec.aplm.geskitinfo.data.mock.MockRepository
+import ao.co.isptec.aplm.geskitinfo.core.CodeType
+import ao.co.isptec.aplm.geskitinfo.core.codeForOrder
 import ao.co.isptec.aplm.geskitinfo.data.model.*
 import ao.co.isptec.aplm.geskitinfo.data.repository.*
 import ao.co.isptec.aplm.geskitinfo.ui.components.*
@@ -86,8 +86,8 @@ data class TransferUiState(
 }
 
 class TransferOrderViewModel(
-    orders: OrderRepository = MockRepository,
-    private val status: AppStatusRepository = MockRepository,
+    orders: OrderRepository = ServiceLocator.orders,
+    private val status: AppStatusRepository = ServiceLocator.status,
 ) : ViewModel() {
 
     private data class Local(
@@ -183,7 +183,6 @@ class TransferOrderViewModel(
 fun TransferOrderScreen(
     orderId: String,
     onBack: () -> Unit,
-    onSimulateScan: (orderId: String) -> Unit,
     onCancelled: () -> Unit,
     vm: TransferOrderViewModel = viewModel(),
 ) {
@@ -249,6 +248,7 @@ fun TransferOrderScreen(
                 }
             } else {
                 // ---------- Etapa 2: código gerado ----------
+                val transferCode = codeForOrder(CodeType.TRANSFER, order.code)
                 TalaoCard(
                     barColor = IsptecPrimary,
                     modifier = Modifier.fillMaxWidth(),
@@ -268,18 +268,11 @@ fun TransferOrderScreen(
                         style = GesKitText.BodySmallTabular, color = IsptecTextSecondary,
                     )
                     Box(Modifier.fillMaxWidth().padding(vertical = 20.dp), contentAlignment = Alignment.Center) {
-                        QRCodeCanvas(
-                            value = "REP-${order.code}",
-                            modifier = Modifier.clickable(
-                                onClickLabel = "Simular leitura pelo colega",
-                                role = Role.Button, onClick = { onSimulateScan(orderId) },
-                            ),
-                            size = 200.dp,
-                        )
+                        QRCodeCanvas(value = transferCode, size = 200.dp)
                     }
                     Column(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            order.code,
+                            transferCode,
                             style = GesKitText.Code.copy(fontSize = 32.sp, lineHeight = 40.sp),
                             color = IsptecTextPrimary,
                         )
@@ -291,7 +284,7 @@ fun TransferOrderScreen(
                         )
                     }
                 }
-                InlineNotice(NoticeVariant.INFO, "Peça ao colega para tocar em Levantar repasse.")
+                InlineNotice(NoticeVariant.INFO, "Peça ao colega para tocar em «Ler código» e escolher «Repasse».")
             }
         }
 

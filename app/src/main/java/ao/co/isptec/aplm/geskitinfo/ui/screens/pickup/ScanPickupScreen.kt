@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -39,52 +40,79 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
-import ao.co.isptec.aplm.geskitinfo.data.repository.OrderRepository
-import ao.co.isptec.aplm.geskitinfo.data.repository.ServiceLocator
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import ao.co.isptec.aplm.geskitinfo.R
+import ao.co.isptec.aplm.geskitinfo.core.CodeType
 import ao.co.isptec.aplm.geskitinfo.ui.components.*
 import ao.co.isptec.aplm.geskitinfo.ui.theme.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /* ------------------------------------------------------------------------------------------
- * E09: Levantar, ler código do pedido (rota scan_pickup).
- * CodeScanScreen é a base reutilizável (E16 e E20 só mudam textos e a função resolve).
+ * E09: Ler código (rota scan_code). Entrada única para levantar um pedido, receber um repasse
+ * ou receber de volta de um Ajudador.
+ * CodeScanScreen é a base reutilizável (o E16 só muda textos e a função resolve).
  * ---------------------------------------------------------------------------------------- */
 
 sealed interface ScanResult {
-    data class Found(val orderId: String) : ScanResult
+    /** [value] é o id do pedido (ORDER) ou o próprio código lido (repasse e devolução do Ajudador). */
+    data class Found(val value: String, val type: CodeType = CodeType.ORDER) : ScanResult
     data class Failure(val message: String) : ScanResult
 }
-
-/** Único pedido "por levantar" no mock: o que o técnico acabou de registar no E07/E08. */
-private const val PICKUP_ORDER_CODE = "PED-0137"
 
 @Composable
 fun ScanPickupScreen(
     onBack: () -> Unit,
-    onFound: (orderId: String) -> Unit,
-    orders: OrderRepository = ServiceLocator.orders,
+    onOrder: (orderId: String) -> Unit,
+    onTransfer: (code: String) -> Unit,
+    onHelpReturn: (code: String) -> Unit,
+    initialType: CodeType? = null,
+    vm: ScanPickupViewModel = viewModel(),
 ) {
+    LaunchedEffect(initialType) { initialType?.let(vm::selectType) }
+    val s by vm.state.collectAsStateWithLifecycle()
+
     CodeScanScreen(
-        title = "Ler código",
-        hint = "Aponte ao QR do técnico",
-        openingText = "A abrir pedido…",
-        prefix = "PED-",
+        title = stringResource(R.string.scan_title),
+        hint = stringResource(s.type.hint),
+        openingText = stringResource(R.string.scan_opening),
+        prefix = s.type.prefix,
         placeholder = "0137",
-        submitLabel = "Procurar pedido",
+        submitLabel = stringResource(R.string.scan_submit),
         simulatedDigits = "0137",
-        resolve = { digits ->
-            val order = orders.orders.value.firstOrNull { it.code == "PED-$digits" }
-            when {
-                order == null -> ScanResult.Failure("Pedido não encontrado. Confirme o número com o técnico.")
-                order.code != PICKUP_ORDER_CODE -> ScanResult.Failure("Este pedido já foi levantado.")
-                else -> ScanResult.Found(order.id)
+        resolve = { digits -> vm.resolve(s.type.prefix + digits) },
+        onFound = { found ->
+            when (found.type) {
+                CodeType.ORDER -> onOrder(found.value)
+                CodeType.TRANSFER -> onTransfer(found.value)
+                CodeType.HELP_RETURN -> onHelpReturn(found.value)
             }
         },
-        onFound = onFound,
         onBack = onBack,
+        infoNote = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CodeType.entries.forEach { type ->
+                    SelectableChip(stringResource(type.label), type == s.type, { vm.selectType(type) })
+                }
+            }
+        },
     )
 }
+
+private val CodeType.label: Int
+    get() = when (this) {
+        CodeType.ORDER -> R.string.scan_type_order
+        CodeType.TRANSFER -> R.string.scan_type_transfer
+        CodeType.HELP_RETURN -> R.string.scan_type_help
+    }
+
+private val CodeType.hint: Int
+    get() = when (this) {
+        CodeType.ORDER -> R.string.scan_hint_order
+        CodeType.TRANSFER -> R.string.scan_hint_transfer
+        CodeType.HELP_RETURN -> R.string.scan_hint_help
+    }
 
 /** Ecrã de leitura de código (câmara simulada + entrada manual). */
 @Composable
@@ -97,7 +125,7 @@ fun CodeScanScreen(
     submitLabel: String,
     simulatedDigits: String,
     resolve: (digits: String) -> ScanResult,
-    onFound: (orderId: String) -> Unit,
+    onFound: (ScanResult.Found) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     infoNote: (@Composable () -> Unit)? = null,
@@ -111,6 +139,7 @@ fun CodeScanScreen(
     val scope = rememberCoroutineScope()
 
     LightIconsOnStatusBar()
+    LaunchedEffect(prefix) { error = null }
 
     /** Simula a abertura do pedido (450 ms) e depois resolve o código. */
     fun search(code: String) {
@@ -120,7 +149,7 @@ fun CodeScanScreen(
         scope.launch {
             delay(450)
             when (val r = resolve(code)) {
-                is ScanResult.Found -> onFound(r.orderId)
+                is ScanResult.Found -> onFound(r)
                 is ScanResult.Failure -> { error = r.message; opening = false }
             }
         }

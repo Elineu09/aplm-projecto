@@ -9,6 +9,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import ao.co.isptec.aplm.geskitinfo.core.CodeType
 import ao.co.isptec.aplm.geskitinfo.data.model.DeliveryStatus
 import ao.co.isptec.aplm.geskitinfo.data.model.OrderSort
 import ao.co.isptec.aplm.geskitinfo.data.model.OrderStatus
@@ -47,7 +48,6 @@ private const val NEW_ORDER = "new_order"
 
 private const val ORDER_CODE_PATTERN = "order_code/{orderId}"
 
-private const val SCAN_PICKUP = "scan_pickup"
 private const val REVIEW_PICKUP_PATTERN = "review_pickup/{orderId}"
 
 private const val PICKUP_CONFIRMED_PATTERN = "pickup_confirmed/{orderId}?isTransfer={isTransfer}"
@@ -69,9 +69,6 @@ private fun returnCompletedRoute(orderId: String, problemsCount: Int) =
 
 private const val TRANSFER_ORDER_PATTERN = "transfer_order/{orderId}"
 private fun transferOrderRoute(orderId: String) = "transfer_order/${Uri.encode(orderId)}"
-
-private const val RECEIVE_TRANSFER_PATTERN = "receive_transfer/{orderId}"
-private fun receiveTransferRoute(orderId: String) = "receive_transfer/${Uri.encode(orderId)}"
 
 private const val ASK_HELP_PATTERN = "ask_help/{orderId}"
 private fun askHelpRoute(orderId: String) = "ask_help/${Uri.encode(orderId)}"
@@ -174,11 +171,20 @@ fun GesKitNavGraph(
             )
         }
 
+        composable(Routes.CHOOSE_DEPARTMENT) {
+            ChooseDepartmentScreen(
+                onBack = { navController.popBackStack() },
+                // Etapa 3: concluir aqui o registo Google com o departamento escolhido.
+                onConfirmed = { navController.popBackStack() },
+            )
+        }
+
         composable(Routes.HOME_REQUESTER) {
             RequesterHomeScreen(
                 onNavigateTab = onTab,
                 onOpenNotifications = { navController.navigate(NOTIFICATIONS) },
-                onScanCode = { navController.navigate(SCAN_PICKUP) },
+                onScanCode = { navController.navigate(Routes.scanCode()) },
+                onOpenHelpRequests = { navController.navigate(Routes.HELP_REQUESTS) },
                 onReturn = { id -> navController.navigate(returnCodeRoute(id)) },
                 onTransfer = { id -> navController.navigate(transferOrderRoute(id)) },
                 onOpenOrder = { id -> navController.navigate(orderDetailRoute(id)) },
@@ -210,7 +216,11 @@ fun GesKitNavGraph(
                             ordersVm.onStatus(OrderStatus.PENDENTE)
                             ordersVm.applyFilters(OrderSort.ENTREGA, null)
                         }
-                        TechnicianPreset.OVERDUE -> ordersVm.applyFilters(OrderSort.RECENTES, DeliveryStatus.ATRASADA)
+                        TechnicianPreset.OVERDUE -> {
+                            // Um pedido devolvido tarde também é ATRASADA; aqui só interessam os que faltam devolver.
+                            ordersVm.onStatus(OrderStatus.PENDENTE)
+                            ordersVm.applyFilters(OrderSort.RECENTES, DeliveryStatus.ATRASADA)
+                        }
                     }
                     query?.let { ordersVm.onQuery(it) }
                     if (sort != null || delivery != null) {
@@ -287,10 +297,19 @@ fun GesKitNavGraph(
                 onCancelled = { navController.popBackStack(Routes.HOME_TECHNICIAN, inclusive = false) },
             )
         }
-        composable(SCAN_PICKUP) {
+        composable(
+            Routes.SCAN_CODE_PATTERN,
+            arguments = listOf(
+                navArgument("type") { type = NavType.StringType; nullable = true; defaultValue = null },
+            ),
+        ) { entry ->
             ScanPickupScreen(
                 onBack = { navController.popBackStack() },
-                onFound = { id -> navController.navigate(reviewPickupRoute(id)) },
+                onOrder = { id -> navController.navigate(reviewPickupRoute(id)) },
+                onTransfer = { code -> navController.navigate(Routes.receiveTransfer(code)) },
+                onHelpReturn = { code -> navController.navigate(Routes.receiveFromHelper(code)) },
+                initialType = entry.arguments?.getString("type")
+                    ?.let { name -> CodeType.entries.firstOrNull { it.name == name } },
             )
         }
         composable(
@@ -302,9 +321,9 @@ fun GesKitNavGraph(
                 onBack = { navController.popBackStack() },
                 // E11 pickup_confirmed/{orderId}?isTransfer=false ainda não existe
                 onConfirmed = { id ->
-                    navController.navigate(pickupConfirmedRoute(id)) { popUpTo(Routes.HOME_REQUESTER) }
+                    navController.navigate(pickupConfirmedRoute(id)) { popUpTo(homeRoute) }
                 },
-                onCancelled = { navController.popBackStack(Routes.HOME_REQUESTER, inclusive = false) },
+                onCancelled = { navController.popBackStack(homeRoute, inclusive = false) },
             )
         }
         composable(
@@ -319,9 +338,9 @@ fun GesKitNavGraph(
                 orderId = orderId,
                 isTransfer = entry.arguments?.getBoolean("isTransfer") ?: false,
                 onViewOrder = {
-                    navController.navigate(orderDetailRoute(orderId)) { popUpTo(Routes.HOME_REQUESTER) }
+                    navController.navigate(orderDetailRoute(orderId)) { popUpTo(homeRoute) }
                 },
-                onHome = { navController.popBackStack(Routes.HOME_REQUESTER, inclusive = false) },
+                onHome = { navController.popBackStack(homeRoute, inclusive = false) },
             )
         }
         composable(
@@ -347,7 +366,7 @@ fun GesKitNavGraph(
                         navController.navigate(orderDetailRoute(orderId))
                     }
                 },
-                onHome = { navController.popBackStack(Routes.HOME_REQUESTER, inclusive = false) },
+                onHome = { navController.popBackStack(homeRoute, inclusive = false) },
             )
         }
         composable(SCAN_RETURN) {
@@ -392,25 +411,24 @@ fun GesKitNavGraph(
             TransferOrderScreen(
                 orderId = orderId,
                 onBack = { navController.popBackStack() },
-                onSimulateScan = { id -> navController.navigate(receiveTransferRoute(id)) },
                 onCancelled = {
-                    navController.navigate(orderDetailRoute(orderId)) { popUpTo(Routes.HOME_REQUESTER) }
+                    navController.navigate(orderDetailRoute(orderId)) { popUpTo(homeRoute) }
                 },
             )
         }
         composable(
-            RECEIVE_TRANSFER_PATTERN,
-            arguments = listOf(navArgument("orderId") { type = NavType.StringType }),
+            Routes.RECEIVE_TRANSFER_PATTERN,
+            arguments = listOf(navArgument("code") { type = NavType.StringType }),
         ) { entry ->
             ReceiveTransferScreen(
-                orderId = entry.arguments?.getString("orderId").orEmpty(),
+                code = entry.arguments?.getString("code").orEmpty(),
                 onBack = { navController.popBackStack() },
                 onConfirmed = { id ->
                     navController.navigate(pickupConfirmedRoute(id, isTransfer = true)) {
-                        popUpTo(Routes.HOME_REQUESTER)
+                        popUpTo(homeRoute)
                     }
                 },
-                onCancelled = { navController.popBackStack(Routes.HOME_REQUESTER, inclusive = false) },
+                onCancelled = { navController.popBackStack(homeRoute, inclusive = false) },
             )
         }
         composable(
@@ -426,6 +444,20 @@ fun GesKitNavGraph(
                         navController.navigate(orderDetailRoute(orderId))
                     }
                 },
+                onReceiveBack = { navController.navigate(Routes.scanCode(CodeType.HELP_RETURN)) },
+            )
+        }
+        composable(Routes.HELP_REQUESTS) {
+            HelpRequestsScreen(onBack = { navController.popBackStack() })
+        }
+        composable(
+            Routes.RECEIVE_FROM_HELPER_PATTERN,
+            arguments = listOf(navArgument("code") { type = NavType.StringType }),
+        ) { entry ->
+            ReceiveFromHelperScreen(
+                code = entry.arguments?.getString("code").orEmpty(),
+                onBack = { navController.popBackStack() },
+                onHome = { navController.popBackStack(homeRoute, inclusive = false) },
             )
         }
         composable(NOTIFICATIONS) {

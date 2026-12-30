@@ -27,7 +27,7 @@ class HomeViewModel(
     val state: StateFlow<HomeUiState> = combine(
         auth.currentUser, status.connection, status.unreadNotifications, orders.orders
     ) { user, conn, unread, all ->
-        val mine = all.filter { it.requesterName == user?.name }.sortedByDescending { it.registeredKey }
+        val mine = all.filter { it.requesterId == user?.id }.sortedByDescending { it.registeredKey }
         HomeUiState(
             firstName = user?.firstName.orEmpty(),
             department = user?.department.orEmpty(),

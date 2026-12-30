@@ -1,6 +1,5 @@
 package ao.co.isptec.aplm.geskitinfo.ui.screens.transfer
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -24,91 +23,40 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import ao.co.isptec.aplm.geskitinfo.core.CodeType
+import ao.co.isptec.aplm.geskitinfo.core.parseScannedCode
 import ao.co.isptec.aplm.geskitinfo.data.mock.MockRepository
 import ao.co.isptec.aplm.geskitinfo.data.model.*
 import ao.co.isptec.aplm.geskitinfo.data.repository.*
 import ao.co.isptec.aplm.geskitinfo.ui.components.*
-import ao.co.isptec.aplm.geskitinfo.ui.screens.pickup.CodeScanScreen   // ajusta se o package for outro
-import ao.co.isptec.aplm.geskitinfo.ui.screens.pickup.ScanResult       // ajusta se o package for outro
 import ao.co.isptec.aplm.geskitinfo.ui.theme.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /* ------------------------------------------------------------------------------------------
- * E20: Levantar repasse, novo solicitante (rota receive_transfer/{orderId})
- * Dois passos internos: SCAN (CodeScanScreen) e REVIEW (rever e confirmar).
+ * E20: Rever e confirmar um repasse, novo solicitante (rota receive_transfer/{code})
+ * O código já vem lido do "Ler código" (E09).
  * ---------------------------------------------------------------------------------------- */
 
-private enum class TransferStep { SCAN, REVIEW }
-
+/** [code] é o código de repasse (REP-0137). A procura do repasse verdadeiro entra com a gravação de repasses. */
 @Composable
 fun ReceiveTransferScreen(
-    orderId: String,
+    code: String,
     onBack: () -> Unit,
     onConfirmed: (orderId: String) -> Unit,
     onCancelled: () -> Unit,
     orders: OrderRepository = MockRepository,
-    status: AppStatusRepository = MockRepository,
-) {
-    var step by remember { mutableStateOf(TransferStep.SCAN) }
-    var scannedId by remember { mutableStateOf(orderId) }
-    val all by orders.orders.collectAsState()
-
-    when (step) {
-        TransferStep.SCAN -> CodeScanScreen(
-            title = "Ler código de repasse",
-            hint = "Aponte ao QR de quem lhe passa o pedido",
-            openingText = "A abrir pedido…",
-            prefix = "PED-",
-            placeholder = "0137",
-            submitLabel = "Abrir repasse",
-            simulatedDigits = all.firstOrNull { it.id == orderId }?.code?.removePrefix("PED-") ?: "0137",
-            resolve = { digits ->
-                val order = orders.orders.value.firstOrNull { it.code == "PED-$digits" }
-                when {
-                    order == null ->
-                        ScanResult.Failure(
-                            if (status.connection.value == ConnectionMode.ONLINE) "Este código de repasse expirou."
-                            else "Não encontrámos o pedido por WiFi Direct. Aproxime-se de quem passa.",
-                        )
-                    order.id !in TransferMock.active.value ->
-                        ScanResult.Failure("Este código de repasse expirou.")
-                    else -> ScanResult.Found(order.id)
-                }
-            },
-            onFound = { id -> scannedId = id; step = TransferStep.REVIEW },
-            onBack = onBack,
-            infoNote = { InlineNotice(NoticeVariant.INFO, "Funciona por WiFi Direct ou pelo servidor.") },
-        )
-        TransferStep.REVIEW -> {
-            BackHandler { step = TransferStep.SCAN }
-            TransferReview(
-                orderId = scannedId,
-                onBack = { step = TransferStep.SCAN },
-                onConfirmed = onConfirmed,
-                onCancelled = onCancelled,
-                orders = orders,
-            )
-        }
-    }
-}
-
-@Composable
-private fun TransferReview(
-    orderId: String,
-    onBack: () -> Unit,
-    onConfirmed: (orderId: String) -> Unit,
-    onCancelled: () -> Unit,
-    orders: OrderRepository,
 ) {
     val all by orders.orders.collectAsState()
-    val order = all.firstOrNull { it.id == orderId }
+    val number = parseScannedCode(code)?.number
+    val order = all.firstOrNull { it.code == CodeType.ORDER.prefix + number }
     val scope = rememberCoroutineScope()
 
     var loading by remember { mutableStateOf(true) }
     var confirming by remember { mutableStateOf(false) }
-    var reportedIds by remember { mutableStateOf(emptySet<String>()) }
+    var problems by remember { mutableStateOf(emptyList<ProblemReport>()) }
+    val reportedIds = problems.map { it.equipmentId }.toSet()
     var problemRegistered by remember { mutableStateOf(false) }
     var detailEquipment by remember { mutableStateOf<Equipment?>(null) }
     var reportEquipment by remember { mutableStateOf<Equipment?>(null) }
@@ -121,9 +69,9 @@ private fun TransferReview(
             confirming = true
             scope.launch {
                 delay(350)
-                TransferMock.completed.update { it + orderId }
-                TransferMock.active.update { it - orderId }
-                onConfirmed(orderId)
+                TransferMock.completed.update { it + order.id }
+                TransferMock.active.update { it - order.id }
+                onConfirmed(order.id)
             }
         }
     }
@@ -225,7 +173,11 @@ private fun TransferReview(
         ReportProblemSheet(
             equipment = eq,
             onCancel = { reportEquipment = null },
-            onSend = { reportEquipment = null; reportedIds = reportedIds + eq.id; problemRegistered = true },
+            onSend = { type, description ->
+                problems = problems + ProblemReport(eq.id, type, description)
+                reportEquipment = null
+                problemRegistered = true
+            },
         )
     }
     if (showCancel) {

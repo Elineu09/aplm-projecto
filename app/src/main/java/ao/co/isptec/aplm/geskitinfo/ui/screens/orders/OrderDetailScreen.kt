@@ -9,14 +9,11 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -36,7 +33,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -47,7 +43,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import ao.co.isptec.aplm.geskitinfo.data.mock.MockRepository
 import ao.co.isptec.aplm.geskitinfo.data.model.*
 import ao.co.isptec.aplm.geskitinfo.data.repository.*
 import ao.co.isptec.aplm.geskitinfo.ui.components.*
@@ -74,7 +69,10 @@ data class OrderDetailUiState(
     val order: Order? = null,
     val error: Boolean = false,
     val isTechnician: Boolean = false,
+    /** O pedido está em nome de quem tem a sessão aberta, seja solicitante ou técnico. */
+    val isOwner: Boolean = false,
     val connection: ConnectionMode = ConnectionMode.ONLINE,
+    val problems: List<ProblemReport> = emptyList(),
 ) {
     val offline: Boolean get() = connection != ConnectionMode.ONLINE
 }
@@ -113,20 +111,29 @@ class OrderDetailViewModel(
 
     fun retry() { orderId?.let { load(it, force = true) } }
 
+    private val problems = MutableStateFlow<List<ProblemReport>>(emptyList())
+
+    /** Fica em memória até haver gravação de problemas no Room. */
+    fun reportProblem(equipmentId: String, type: ProblemType, description: String) =
+        problems.update { it + ProblemReport(equipmentId, type, description) }
+
     val state: StateFlow<OrderDetailUiState> = combine(
         auth.currentUser, status.connection, order, loading, failed,
     ) { user, conn, o, isLoading, isFailed ->
         OrderDetailUiState(
             loading = isLoading, order = o, error = !isLoading && isFailed,
-            isTechnician = user?.role == ProfileRole.TECNICO, connection = conn,
+            isTechnician = user?.role == ProfileRole.TECNICO,
+            isOwner = user != null && user.id == o?.requesterId, connection = conn,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), OrderDetailUiState())
+    }.combine(problems) { s, reported -> s.copy(problems = reported) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), OrderDetailUiState())
 }
 
 /* ------------------------- dados derivados do pedido (zip) ------------------------- */
 private fun Order.event(type: OrderEventType) = events.lastOrNull { it.type == type }
 
-private fun Order.isLate(): Boolean = delivery == DeliveryStatus.ATRASADA
+/** Ainda por devolver e fora do prazo. Um pedido devolvido tarde continua ATRASADA, mas já não está em falta. */
+private fun Order.isLate(): Boolean = status == OrderStatus.PENDENTE && delivery == DeliveryStatus.ATRASADA
 private fun Order.closingEvent(): OrderEvent? = when (status) {
     OrderStatus.PENDENTE -> null
     OrderStatus.REPASSADO -> event(OrderEventType.REPASSADO)
@@ -241,7 +248,7 @@ fun OrderDetailScreen(
             if (s.offline && !s.loading) item {
                 InlineNotice(
                     NoticeVariant.INFO,
-                    if (s.isTechnician) "Sem ligação ao servidor. Só pode receber equipamento com ligação."
+                    if (!s.isOwner) "Sem ligação ao servidor. Só pode receber equipamento com ligação."
                     else "Sem ligação ao servidor. Pode repassar por WiFi Direct.",
                 )
             }
@@ -312,7 +319,7 @@ fun OrderDetailScreen(
 
         // Rodapé fixo
         if (!s.loading && order != null) {
-            DetailFooter(order, s.isTechnician, s.offline, onReturn, onTransfer, onAskHelp, onReceive)
+            DetailFooter(order, s.isOwner, s.isTechnician, s.offline, onReturn, onTransfer, onAskHelp, onReceive)
         }
     }
 
@@ -320,7 +327,11 @@ fun OrderDetailScreen(
     detailEquipment?.let { eq ->
         EquipmentDetailSheet(
             equipment = eq,
-            stateLabel = if (order?.status == OrderStatus.PENDENTE || order?.status == OrderStatus.REPASSADO) "Emprestado" else "Disponível",
+            stateLabel = when {
+                s.problems.any { it.equipmentId == eq.id } -> "Problema reportado"
+                order?.status == OrderStatus.PENDENTE || order?.status == OrderStatus.REPASSADO -> "Emprestado"
+                else -> "Disponível"
+            },
             onClose = { detailEquipment = null },
             onReport = { detailEquipment = null; reportEquipment = eq },
         )
@@ -330,7 +341,11 @@ fun OrderDetailScreen(
         ReportProblemSheet(
             equipment = eq,
             onCancel = { reportEquipment = null },
-            onSend = { reportEquipment = null; problemSent = true },
+            onSend = { type, description ->
+                vm.reportProblem(eq.id, type, description)
+                reportEquipment = null
+                problemSent = true
+            },
         )
     }
 }
@@ -536,7 +551,7 @@ private fun VerticalTimeline(events: List<TimelineEvent>) {
 
 @Composable
 private fun DetailFooter(
-    order: Order, isTechnician: Boolean, offline: Boolean,
+    order: Order, isOwner: Boolean, isTechnician: Boolean, offline: Boolean,
     onReturn: () -> Unit, onTransfer: () -> Unit, onAskHelp: () -> Unit, onReceive: () -> Unit,
 ) {
     val pending = order.status == OrderStatus.PENDENTE
@@ -544,7 +559,8 @@ private fun DetailFooter(
         HorizontalDivider(thickness = 1.dp, color = IsptecLine)
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp)) {
             when {
-                !isTechnician && pending -> {
+                // Vem primeiro: um técnico com equipamento em seu nome também o devolve, repassa ou pede ajuda.
+                isOwner && pending -> {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         PrimaryButton("Devolver", onReturn, Modifier.weight(1f), enabled = !offline)
                         // "Repassar" fica activo mesmo sem servidor (repasse por WiFi Direct)
@@ -553,8 +569,8 @@ private fun DetailFooter(
                     Spacer(Modifier.height(4.dp))
                     GesKitTextButton("Pedir ajuda para devolver", onAskHelp, Modifier.fillMaxWidth(), enabled = !offline)
                 }
-                !isTechnician -> FooterNote("Pedido concluído")
-                pending -> PrimaryButton("Receber equipamento", onReceive, enabled = !offline)
+                isOwner -> FooterNote("Pedido concluído")
+                isTechnician && pending -> PrimaryButton("Receber equipamento", onReceive, enabled = !offline)
                 else -> FooterNote("Sem acções para este pedido")
             }
         }
@@ -635,60 +651,6 @@ private fun SheetCircleButton(icon: ImageVector, description: String, onClick: (
             .clickable(onClickLabel = description, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, description, Modifier.size(22.dp), tint = IsptecTextPrimary) }
-}
-
-private val problemTypes = listOf("Não liga", "Ecrã danificado", "Falta acessório", "Bateria", "Teclado ou rato", "Outro")
-
-/** BS2: reportar problema. */
-@Composable
-private fun ReportProblemSheet(equipment: Equipment, onCancel: () -> Unit, onSend: () -> Unit) {
-    var type by remember { mutableStateOf<String?>(null) }
-    var description by remember { mutableStateOf("") }
-    DetailSheet(onCancel) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
-            Text("Que problema encontrou?", style = GesKitText.Section, color = IsptecTextPrimary)
-            Text("${equipment.name}, ${equipment.code}", style = GesKitText.BodySmall, color = IsptecTextSecondary)
-            Spacer(Modifier.height(8.dp))
-            problemTypes.forEach { t ->
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        .selectable(selected = type == t, role = Role.RadioButton, onClick = { type = t }),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        Modifier.size(24.dp).border(2.dp, if (type == t) IsptecPrimary else IsptecTextDisabled, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) { if (type == t) Box(Modifier.size(12.dp).background(IsptecPrimary, CircleShape)) }
-                    Spacer(Modifier.width(12.dp))
-                    Text(t, style = GesKitText.Body, color = IsptecTextPrimary)
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            Row {
-                Text("Descrição", style = GesKitText.LabelField, color = IsptecTextPrimary)
-                Text(" (opcional)", style = GesKitText.BodySmall, color = IsptecTextSecondary)
-            }
-            Spacer(Modifier.height(8.dp))
-            Box(
-                Modifier.fillMaxWidth().height(112.dp)
-                    .background(IsptecSurface, GesKitShapes.Field).border(1.dp, IsptecLine, GesKitShapes.Field)
-                    .padding(12.dp),
-            ) {
-                BasicTextField(
-                    value = description, onValueChange = { if (it.length <= 300) description = it },
-                    textStyle = GesKitText.Body.copy(color = IsptecTextPrimary),
-                    cursorBrush = SolidColor(IsptecPrimary),
-                    modifier = Modifier.fillMaxSize().padding(bottom = 16.dp),
-                )
-                Text("${description.length}/300", style = GesKitText.Caption, color = IsptecTextSecondary, modifier = Modifier.align(Alignment.BottomEnd))
-            }
-            Spacer(Modifier.height(20.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                SecondaryButton("Cancelar", onCancel, Modifier.weight(1f))
-                PrimaryButton("Enviar relatório", onSend, Modifier.weight(2f), enabled = type != null)
-            }
-        }
-    }
 }
 
 /** Bloco cinzento com pulsação suave, usado no estado "a carregar". */

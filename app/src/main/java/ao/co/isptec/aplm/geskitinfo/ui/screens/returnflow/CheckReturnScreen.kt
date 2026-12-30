@@ -58,11 +58,12 @@ data class CheckReturnUiState(
     val order: Order? = null,
     val checkedIds: Set<String> = emptySet(),
     val missingIds: Set<String> = emptySet(),
-    val reportedIds: Set<String> = emptySet(),
+    val problems: List<ProblemReport> = emptyList(),
     val problemRegistered: Boolean = false,
     val registering: Boolean = false,
     val registerError: Boolean = false,
 ) {
+    val reportedIds: Set<String> get() = problems.map { it.equipmentId }.toSet()
     val total: Int get() = order?.equipment?.size ?: 0
     val uncheckedCount: Int
         get() = order?.equipment?.count { it.id !in checkedIds && it.id !in missingIds } ?: 0
@@ -78,7 +79,7 @@ class CheckReturnViewModel(
         val loading: Boolean = true,
         val checked: Set<String> = emptySet(),
         val missing: Set<String> = emptySet(),
-        val reported: Set<String> = emptySet(),
+        val problems: List<ProblemReport> = emptyList(),
         val problemRegistered: Boolean = false,
         val registering: Boolean = false,
         val registerError: Boolean = false,
@@ -109,7 +110,9 @@ class CheckReturnViewModel(
         else it.copy(missing = it.missing + id, checked = it.checked - id)
     }
 
-    fun reportProblem(id: String) = local.update { it.copy(reported = it.reported + id, problemRegistered = true) }
+    fun reportProblem(equipmentId: String, type: ProblemType, description: String) = local.update {
+        it.copy(problems = it.problems + ProblemReport(equipmentId, type, description), problemRegistered = true)
+    }
 
     /** Regista a recepção (mock) e chama onDone com o número de problemas reportados. */
     fun register(onDone: (problemsCount: Int) -> Unit) {
@@ -125,7 +128,7 @@ class CheckReturnViewModel(
             } else {
                 E17Mock.received.update { it + id }
                 local.update { it.copy(registering = false) }
-                onDone(snapshot.reportedIds.size)
+                onDone(snapshot.problems.size)
             }
         }
     }
@@ -136,7 +139,7 @@ class CheckReturnViewModel(
             order = all.firstOrNull { it.id == l.orderId },
             checkedIds = l.checked,
             missingIds = l.missing,
-            reportedIds = l.reported,
+            problems = l.problems,
             problemRegistered = l.problemRegistered,
             registering = l.registering,
             registerError = l.registerError,
@@ -279,7 +282,7 @@ fun CheckReturnScreen(
         ReportProblemSheet(
             equipment = eq,
             onCancel = { reportEquipment = null },
-            onSend = { reportEquipment = null; vm.reportProblem(eq.id) },
+            onSend = { type, description -> reportEquipment = null; vm.reportProblem(eq.id, type, description) },
         )
     }
 }
