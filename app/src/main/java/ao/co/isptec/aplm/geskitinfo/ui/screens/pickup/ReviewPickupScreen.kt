@@ -51,14 +51,14 @@ private object E10Mock {
     const val TECHNICIAN = "Luis Almeida"      // mesmo técnico do MockRepository e do E14
     const val TECHNICIAN_DEPT = "DTI"
     const val REGISTERED_TIME = "09:38"        // igual a DetailMock.REGISTERED_TIME do E14
-    val reported = MutableStateFlow<Set<String>>(emptySet())   // ids de equipamentos com problema
+    val problems = MutableStateFlow<List<ProblemReport>>(emptyList())
     val confirmed = MutableStateFlow<Set<String>>(emptySet())  // ids de pedidos levantados
 }
 
 data class ReviewPickupUiState(
     val loading: Boolean = true,
     val order: Order? = null,
-    val reportedIds: Set<String> = emptySet(),
+    val problems: List<ProblemReport> = emptyList(),
     val confirming: Boolean = false,
     val confirmError: Boolean = false,
     val problemRegistered: Boolean = false,
@@ -66,6 +66,7 @@ data class ReviewPickupUiState(
 ) {
     val offline: Boolean get() = connection != ConnectionMode.ONLINE
     val busy: Boolean get() = loading || confirming
+    val reportedIds: Set<String> get() = problems.map { it.equipmentId }.toSet()
 }
 
 class ReviewPickupViewModel(
@@ -95,8 +96,8 @@ class ReviewPickupViewModel(
         }
     }
 
-    fun reportProblem(equipmentId: String) {
-        E10Mock.reported.update { it + equipmentId }
+    fun reportProblem(equipmentId: String, type: ProblemType, description: String) {
+        E10Mock.problems.update { it + ProblemReport(equipmentId, type, description) }
         local.update { it.copy(problemRegistered = true) }
     }
 
@@ -118,12 +119,12 @@ class ReviewPickupViewModel(
     }
 
     val state: StateFlow<ReviewPickupUiState> = combine(
-        orders.orders, status.connection, local, E10Mock.reported,
-    ) { all, conn, l, reported ->
+        orders.orders, status.connection, local, E10Mock.problems,
+    ) { all, conn, l, problems ->
         ReviewPickupUiState(
             loading = l.loading || l.orderId == null,
             order = all.firstOrNull { it.id == l.orderId },
-            reportedIds = reported,
+            problems = problems,
             confirming = l.confirming,
             confirmError = l.confirmError,
             problemRegistered = l.problemRegistered,
@@ -249,7 +250,7 @@ fun ReviewPickupScreen(
         ReportProblemSheet(
             equipment = eq,
             onCancel = { reportEquipment = null },
-            onSend = { reportEquipment = null; vm.reportProblem(eq.id) },
+            onSend = { type, description -> reportEquipment = null; vm.reportProblem(eq.id, type, description) },
         )
     }
     // BS5: cancelar pedido

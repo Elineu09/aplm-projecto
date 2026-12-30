@@ -1,3 +1,72 @@
 <resources>
     <string name="app_name">GesKitInfo</string>
+
+    <!-- Comuns -->
+    <string name="action_confirm">Confirmar</string>
+    <string name="action_cancel">Cancelar</string>
+    <string name="action_retry">Tentar de novo</string>
+    <string name="action_back">Voltar</string>
+    <string name="action_go_home">Voltar ao início</string>
+    <plurals name="equipment_count">
+        <item quantity="one">%d equipamento</item>
+        <item quantity="other">%d equipamentos</item>
+    </plurals>
+    <string name="equipment_section">Equipamentos (%1$d)</string>
+
+    <!-- Novo pedido: data de devolução -->
+    <string name="due_section">Devolução</string>
+    <string name="due_date">Data</string>
+    <string name="due_date_placeholder">Escolher data</string>
+    <string name="due_time">Hora</string>
+    <string name="due_time_title">Hora de devolução</string>
+    <string name="due_error_missing">Indique a data de devolução.</string>
+    <string name="due_error_past">A devolução tem de ser numa data e hora futuras.</string>
+
+    <!-- Departamento após o registo Google -->
+    <string name="department_title">Concluir registo</string>
+    <string name="department_heading">A que área pertence?</string>
+    <string name="department_body">A conta Google não indica o departamento. Ele aparece nos comprovativos dos seus pedidos.</string>
+    <string name="department_submit">Concluir registo</string>
+
+    <!-- Ler código -->
+    <string name="scan_title">Ler código</string>
+    <string name="scan_opening">A abrir…</string>
+    <string name="scan_submit">Abrir</string>
+    <string name="scan_type_order">Pedido</string>
+    <string name="scan_type_transfer">Repasse</string>
+    <string name="scan_type_help">Ajudador</string>
+    <string name="scan_hint_order">Aponte ao QR do técnico</string>
+    <string name="scan_hint_transfer">Aponte ao QR de quem lhe passa o pedido</string>
+    <string name="scan_hint_help">Aponte ao QR do colega que o está a ajudar</string>
+
+    <!-- Pedir ajuda -->
+    <string name="ask_help_receive_back">Receber de volta</string>
+
+    <!-- Pedidos de ajuda recebidos -->
+    <string name="help_requests_title">Pedidos de ajuda</string>
+    <string name="help_requests_subtitle">Colegas que lhe pedem para devolver por eles</string>
+    <string name="help_requests_pending">Por responder (%1$d)</string>
+    <string name="help_requests_accepted">A seu cargo (%1$d)</string>
+    <string name="help_requests_intro">A responsabilidade continua com quem lhe pediu ajuda até o técnico receber o equipamento.</string>
+    <string name="help_requests_empty">Sem pedidos de ajuda.</string>
+    <string name="help_requests_empty_body">Quando um colega lhe pedir ajuda para devolver, aparece aqui.</string>
+    <string name="help_requests_error">Não foi possível carregar os pedidos de ajuda.</string>
+    <string name="help_requests_declined">Recusou o pedido de ajuda de %1$s.</string>
+    <string name="help_requests_due">Entrega até %1$s</string>
+    <string name="help_accept">Aceitar</string>
+    <string name="help_decline">Recusar</string>
+    <string name="help_deliver_dti">Entregar ao DTI</string>
+    <string name="help_deliver_requester">Devolver a %1$s</string>
+    <string name="help_code_dti_hint">Mostre este código ao técnico no Balcão do DTI.</string>
+    <string name="help_code_requester_hint">Peça a %1$s para tocar em «Ler código» e escolher «Ajudador».</string>
+
+    <!-- Receber de volta do Ajudador -->
+    <string name="receive_back_title">Receber de volta</string>
+    <string name="receive_back_from">Entregue por %1$s</string>
+    <string name="receive_back_notice">Confirme só se tem consigo todos os equipamentos desta lista.</string>
+    <string name="receive_back_confirm">Confirmar que recebi</string>
+    <string name="receive_back_not_found">Código não encontrado</string>
+    <string name="receive_back_not_found_body">Confirme o número com o colega que o está a ajudar.</string>
+    <string name="receive_back_done">Equipamento de volta consigo</string>
+    <string name="receive_back_done_body">%1$s já não está a ajudar no pedido %2$s. Pode devolver o equipamento ou pedir ajuda a outro colega.</string>
 </resources>

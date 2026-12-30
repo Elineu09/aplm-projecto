@@ -2,7 +2,6 @@ package ao.co.isptec.aplm.geskitinfo.ui.screens.orders
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import ao.co.isptec.aplm.geskitinfo.data.mock.MockRepository
 import ao.co.isptec.aplm.geskitinfo.data.model.*
 import ao.co.isptec.aplm.geskitinfo.data.repository.*
 import kotlinx.coroutines.flow.*
@@ -26,8 +25,8 @@ data class OrdersUiState(
 )
 
 class OrdersViewModel(
-    auth: AuthRepository = MockRepository,
-    orders: OrderRepository = MockRepository,
+    auth: AuthRepository = ServiceLocator.auth,
+    orders: OrderRepository = ServiceLocator.orders,
 ) : ViewModel() {
 
     private val _filter = MutableStateFlow(OrdersFilter())
@@ -35,7 +34,7 @@ class OrdersViewModel(
 
     val state: StateFlow<OrdersUiState> = combine(_filter, _showSheet, auth.currentUser, orders.orders) { f, sheet, user, all ->
         val isTech = user?.role == ProfileRole.TECNICO
-        val base = if (isTech) all else all.filter { it.requesterName == user?.name }
+        val base = if (isTech) all else all.filter { it.requesterId == user?.id }
         val q = f.query.trim()
         val filtered = base
             .filter { f.status == null || it.status == f.status }

@@ -17,11 +17,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import ao.co.isptec.aplm.geskitinfo.R
 import ao.co.isptec.aplm.geskitinfo.data.model.*
 import ao.co.isptec.aplm.geskitinfo.ui.components.*
 import ao.co.isptec.aplm.geskitinfo.ui.theme.*
@@ -31,6 +33,7 @@ fun RequesterHomeScreen(
     onNavigateTab: (NavTab) -> Unit,
     onOpenNotifications: () -> Unit,
     onScanCode: () -> Unit,
+    onOpenHelpRequests: () -> Unit,
     onReturn: (orderId: String) -> Unit,
     onTransfer: (orderId: String) -> Unit,
     onOpenOrder: (orderId: String) -> Unit,
@@ -66,6 +69,7 @@ fun RequesterHomeScreen(
                 if (hero != null) HeroCard(hero, onScanCode, { onReturn(hero.id) }, { onTransfer(hero.id) })
                 else EmptyHero(onScanCode)
             }
+            item { Spacer(Modifier.height(12.dp)); HelpRequestsRow(onOpenHelpRequests) }
             item {
                 Spacer(Modifier.height(24.dp))
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -176,6 +180,24 @@ private fun EmptyHero(onScan: () -> Unit) {
             Spacer(Modifier.height(6.dp))
             Text("Ler código", style = GesKitText.Caption, color = IsptecTextPrimary)
         }
+    }
+}
+
+/** Entrada do Ajudador: pedidos de ajuda que outros colegas lhe enviaram. */
+@Composable
+private fun HelpRequestsRow(onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(GesKitShapes.Card).background(IsptecSurface)
+            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.Group, null, Modifier.size(22.dp), tint = IsptecTextPrimary)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.help_requests_title), style = GesKitText.Item, color = IsptecTextPrimary)
+            Text(stringResource(R.string.help_requests_subtitle), style = GesKitText.Caption, color = IsptecTextSecondary)
+        }
+        Icon(Icons.Outlined.ChevronRight, null, Modifier.size(22.dp), tint = IsptecTextSecondary)
     }
 }
 

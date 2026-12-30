@@ -4,7 +4,8 @@ import ao.co.isptec.aplm.geskitinfo.core.isInstitutionalEmail
 import ao.co.isptec.aplm.geskitinfo.core.isValidPassword
 import ao.co.isptec.aplm.geskitinfo.data.local.DemoSeeder
 import ao.co.isptec.aplm.geskitinfo.data.local.PasswordHasher
-import ao.co.isptec.aplm.geskitinfo.data.local.UserDao
+import ao.co.isptec.aplm.geskitinfo.data.local.dao.UserDao
+import ao.co.isptec.aplm.geskitinfo.data.local.entity.UserEntity
 import ao.co.isptec.aplm.geskitinfo.data.model.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,30 +22,34 @@ class LocalAuthRepository(
     override val currentUser: StateFlow<UserProfile?> = _currentUser.asStateFlow()
     override val departments: List<String> = Departments.all
 
-    override suspend fun emailExists(email: String): Boolean =
-        withContext(Dispatchers.IO) { users.exists(email) }
+    override suspend fun emailExists(email: String): Boolean = users.exists(email.trim())
 
-    override suspend fun login(email: String, password: String): AuthResult = withContext(Dispatchers.IO) {
-        val row = users.findByEmail(email)
-        if (row == null || !PasswordHasher.verify(password, row.salt, row.hash)) {
+    // O Room trata das suas próprias threads; Dispatchers.Default é para o cálculo do hash.
+    override suspend fun login(email: String, password: String): AuthResult = withContext(Dispatchers.Default) {
+        val row = users.findByEmail(email.trim())
+        if (row == null || !PasswordHasher.verify(password, row.passwordSalt, row.passwordHash)) {
             return@withContext AuthResult.Failure("Email ou palavra-passe incorrectos. Verifique e tente de novo.")
         }
-        _currentUser.value = row.profile
-        AuthResult.Success(row.profile)
+        val profile = row.toModel()
+        _currentUser.value = profile
+        AuthResult.Success(profile)
     }
 
     override suspend fun register(name: String, email: String, department: String, password: String): AuthResult =
-        withContext(Dispatchers.IO) {
+        withContext(Dispatchers.Default) {
             val key = email.trim().lowercase()
             if (!key.isInstitutionalEmail()) return@withContext AuthResult.Failure("Use o email @isptec.co.ao.", true)
             if (!password.isValidPassword()) return@withContext AuthResult.Failure("Mínimo 8 caracteres, com número.")
             val salt = PasswordHasher.newSalt()
-            val id = users.insert(
-                name.trim(), key, department, ProfileRole.SOLICITANTE,
-                PasswordHasher.hash(password, salt), salt,
-            ) ?: return@withContext AuthResult.Failure("Este email já tem conta.", true)
+            val user = UserEntity(
+                email = key, name = name.trim(), department = department, role = ProfileRole.SOLICITANTE,
+                passwordHash = PasswordHasher.hash(password, salt), passwordSalt = salt,
+                createdAt = System.currentTimeMillis(),
+            )
+            val id = users.insert(user)
+            if (id == -1L) return@withContext AuthResult.Failure("Este email já tem conta.", true)
             demoSeeder?.seedOrdersFor(id)
-            AuthResult.Success(UserProfile(name.trim(), key, department, ProfileRole.SOLICITANTE, id))
+            AuthResult.Success(user.copy(id = id).toModel())
         }
 
     // Google fica para mais tarde

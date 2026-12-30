@@ -32,7 +32,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import ao.co.isptec.aplm.geskitinfo.data.mock.MockRepository
 import ao.co.isptec.aplm.geskitinfo.data.model.*
 import ao.co.isptec.aplm.geskitinfo.data.repository.*
 import ao.co.isptec.aplm.geskitinfo.ui.components.*
@@ -67,8 +66,8 @@ data class ReturnCodeUiState(
 }
 
 class ReturnCodeViewModel(
-    orders: OrderRepository = MockRepository,
-    status: AppStatusRepository = MockRepository,
+    orders: OrderRepository = ServiceLocator.orders,
+    status: AppStatusRepository = ServiceLocator.status,
 ) : ViewModel() {
 
     private data class Local(val orderId: String? = null, val loading: Boolean = true)

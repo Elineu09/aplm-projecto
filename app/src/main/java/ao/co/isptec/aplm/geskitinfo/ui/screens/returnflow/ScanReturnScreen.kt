@@ -39,7 +39,7 @@ fun ScanReturnScreen(
                 else -> ScanResult.Found(order.id)
             }
         },
-        onFound = onFound,
+        onFound = { onFound(it.value) },
         onBack = onBack,
     )
 }

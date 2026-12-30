@@ -7,7 +7,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -28,18 +27,17 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import ao.co.isptec.aplm.geskitinfo.data.mock.MockRepository
+import ao.co.isptec.aplm.geskitinfo.R
 import ao.co.isptec.aplm.geskitinfo.data.model.*
 import ao.co.isptec.aplm.geskitinfo.data.repository.*
 import ao.co.isptec.aplm.geskitinfo.ui.components.*
-import ao.co.isptec.aplm.geskitinfo.ui.screens.orders.QRCodeCanvas
 import ao.co.isptec.aplm.geskitinfo.ui.theme.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
@@ -47,7 +45,7 @@ import kotlinx.coroutines.launch
 
 /* ------------------------------------------------------------------------------------------
  * E21: Pedir ajuda para devolver (rota ask_help/{orderId})
- * Duas perspectivas de demonstração: Solicitante (pede) e Vista do ajudador (aceita e entrega).
+ * Só o lado de quem pede. O colega responde em HelpRequestsScreen.
  * ---------------------------------------------------------------------------------------- */
 
 data class Colleague(val id: String, val name: String, val email: String, val department: String)
@@ -76,22 +74,17 @@ internal object HelpMock {
     var forceAlreadyHasHelper = false
 }
 
-enum class HelpPerspective { SOLICITANTE, AJUDADOR }
 enum class HelpError { ALREADY_HAS_HELPER, NO_CONNECTION }
-enum class HelpQr { DTI, OWNER }
 
 data class AskHelpUiState(
     val loading: Boolean = true,
     val order: Order? = null,
-    val perspective: HelpPerspective = HelpPerspective.SOLICITANTE,
     val query: String = "",
     val colleagues: List<Colleague> = emptyList(),
     val selectedId: String? = null,
-    val selectedName: String? = null,
     val sending: Boolean = false,
     val error: HelpError? = null,
     val entry: HelpEntry? = null,
-    val qr: HelpQr? = null,
     val connection: ConnectionMode = ConnectionMode.ONLINE,
 ) {
     val sent: Boolean get() = entry != null
@@ -106,19 +99,17 @@ private fun nowHHmm(): String =
     java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
 
 class AskHelpViewModel(
-    orders: OrderRepository = MockRepository,
-    private val status: AppStatusRepository = MockRepository,
+    orders: OrderRepository = ServiceLocator.orders,
+    private val status: AppStatusRepository = ServiceLocator.status,
 ) : ViewModel() {
 
     private data class Local(
         val orderId: String? = null,
         val loading: Boolean = true,
-        val perspective: HelpPerspective = HelpPerspective.SOLICITANTE,
         val query: String = "",
         val selectedId: String? = HelpMock.INITIAL_COLLEAGUES.first().id,
         val sending: Boolean = false,
         val error: HelpError? = null,
-        val qr: HelpQr? = null,
     )
 
     private val local = MutableStateFlow(Local())
@@ -132,7 +123,6 @@ class AskHelpViewModel(
         }
     }
 
-    fun setPerspective(p: HelpPerspective) = local.update { it.copy(perspective = p, error = null, qr = null) }
     fun onQuery(q: String) = local.update { it.copy(query = q) }
     fun select(id: String) = local.update { it.copy(selectedId = id, error = null) }
 
@@ -159,25 +149,6 @@ class AskHelpViewModel(
         }
     }
 
-    /** Vista do ajudador: aceitar. Se ainda não havia pedido enviado (demonstração), usa o colega seleccionado. */
-    fun accept() {
-        val id = local.value.orderId ?: return
-        val fallback = state.value.selectedName ?: HelpMock.INITIAL_COLLEAGUES.first().name
-        HelpMock.helpers.update { cur ->
-            val e = cur[id]
-            cur + (id to (e?.copy(accepted = true) ?: HelpEntry(fallback, accepted = true, sentAt = nowHHmm())))
-        }
-    }
-
-    fun decline() {
-        val id = local.value.orderId ?: return
-        HelpMock.helpers.update { it - id }
-        local.update { it.copy(qr = null) }
-    }
-
-    fun showQr(kind: HelpQr) = local.update { it.copy(qr = kind) }
-    fun closeQr() = local.update { it.copy(qr = null) }
-
     val state: StateFlow<AskHelpUiState> = combine(
         orders.orders, status.connection, HelpMock.helpers, local,
     ) { all, conn, helpers, l ->
@@ -191,15 +162,12 @@ class AskHelpViewModel(
         AskHelpUiState(
             loading = l.loading || l.orderId == null,
             order = order,
-            perspective = l.perspective,
             query = l.query,
             colleagues = colleagues,
             selectedId = l.selectedId,
-            selectedName = HelpMock.INITIAL_COLLEAGUES.firstOrNull { it.id == l.selectedId }?.name,
             sending = l.sending,
             error = l.error,
             entry = helpers[l.orderId],
-            qr = l.qr,
             connection = conn,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AskHelpUiState())
@@ -210,31 +178,18 @@ fun AskHelpScreen(
     orderId: String,
     onBack: () -> Unit,
     onBackToOrder: () -> Unit,
+    onReceiveBack: () -> Unit,
     vm: AskHelpViewModel = viewModel(),
 ) {
     LaunchedEffect(orderId) { vm.load(orderId) }
     val s by vm.state.collectAsState()
     val order = s.order
-    val helperView = s.perspective == HelpPerspective.AJUDADOR
-    var detail by remember { mutableStateOf<Equipment?>(null) }
 
     Column(
         Modifier.fillMaxSize().background(IsptecCanvas)
             .statusBarsPadding().navigationBarsPadding().imePadding(),
     ) {
-        InternalHeader(
-            title = if (helperView) "Pedido de ajuda de ${order?.requesterName ?: "Ana Mbala"}" else "Pedir ajuda",
-            onBack = onBack,
-        )
-
-        // Alternador de perspectiva (demonstração)
-        Row(
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            PerspectiveChip("Solicitante", !helperView) { vm.setPerspective(HelpPerspective.SOLICITANTE) }
-            PerspectiveChip("Vista do ajudador", helperView) { vm.setPerspective(HelpPerspective.AJUDADOR) }
-        }
+        InternalHeader(title = "Pedir ajuda", onBack = onBack)
 
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState())
@@ -247,8 +202,8 @@ fun AskHelpScreen(
                 SkeletonBlock(Modifier.fillMaxWidth().height(160.dp))
             } else if (order == null) {
                 EmptyStateBlock(Icons.Outlined.Assignment, "Pedido não encontrado")
-            } else if (!helperView && !s.sent) {
-                // ---------- Solicitante: formulário ----------
+            } else if (!s.sent) {
+                // ---------- Formulário ----------
                 Text(
                     "Um colega pode entregar os equipamentos no DTI em seu nome. A responsabilidade continua consigo até o técnico receber.",
                     style = GesKitText.Body, color = IsptecTextPrimary,
@@ -267,8 +222,8 @@ fun AskHelpScreen(
                     ColleagueList(s.colleagues, s.selectedId, vm::select)
                 }
                 RulesCard()
-            } else if (!helperView) {
-                // ---------- Solicitante: estado após envio ----------
+            } else {
+                // ---------- Estado após envio ----------
                 val entry = s.entry
                 InlineNotice(NoticeVariant.SUCCESS, "Pedido de ajuda enviado a ${entry?.helperName.orEmpty()}.")
                 Column(
@@ -282,46 +237,6 @@ fun AskHelpScreen(
                         ),
                     )
                 }
-            } else if (s.qr == null) {
-                // ---------- Ajudador: rever e aceitar ----------
-                Text(
-                    "${order.requesterName} pediu-lhe ajuda para entregar este pedido no DTI. A responsabilidade continua em nome dela.",
-                    style = GesKitText.Body, color = IsptecTextSecondary,
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    order.equipment.forEach { eq -> HelpEquipmentRow(eq) { detail = eq } }
-                }
-            } else {
-                // ---------- Ajudador: QR de entrega ou devolução ----------
-                val toDti = s.qr == HelpQr.DTI
-                val n = order.equipment.size
-                TalaoCard(
-                    barColor = IsptecPrimary,
-                    modifier = Modifier.fillMaxWidth(),
-                    notchFraction = 0.68f,
-                    perforated = true,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 20.dp),
-                ) {
-                    Text(
-                        if (toDti) "Entregar no Balcão do DTI" else "Devolver a ${order.requesterName}",
-                        style = GesKitText.Item, color = IsptecTextPrimary,
-                    )
-                    Box(Modifier.fillMaxWidth().padding(vertical = 20.dp), contentAlignment = Alignment.Center) {
-                        QRCodeCanvas(value = (if (toDti) "AJU-ENT-" else "AJU-DEV-") + order.code, size = 200.dp)
-                    }
-                    Column(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            order.code,
-                            style = GesKitText.Code.copy(fontSize = 32.sp, lineHeight = 40.sp),
-                            color = IsptecTextPrimary,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            if (n == 1) "1 equipamento" else "$n equipamentos",
-                            style = GesKitText.BodySmall, color = IsptecTextSecondary,
-                        )
-                    }
-                }
             }
         }
 
@@ -333,53 +248,23 @@ fun AskHelpScreen(
                     Modifier.padding(start = 20.dp, top = 12.dp, end = 20.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    when {
-                        !helperView && !s.sent -> PrimaryButton(
+                    if (!s.sent) {
+                        PrimaryButton(
                             text = if (s.sending) "A enviar…" else "Enviar pedido de ajuda",
                             onClick = vm::send, enabled = s.canSend,
                         )
-                        !helperView -> PrimaryButton("Voltar ao pedido", onBackToOrder)
-                        s.qr != null -> GesKitTextButton("Voltar", vm::closeQr, Modifier.fillMaxWidth())
-                        s.entry?.accepted == true -> {
-                            PrimaryButton("Entregar ao DTI", { vm.showQr(HelpQr.DTI) })
-                            SecondaryButton("Devolver a ${order.requesterName}", { vm.showQr(HelpQr.OWNER) })
-                        }
-                        else -> {
-                            PrimaryButton("Aceitar", vm::accept)
-                            GesKitTextButton(
-                                "Recusar", { vm.decline(); onBackToOrder() }, Modifier.fillMaxWidth(),
-                            )
-                        }
+                    } else {
+                        PrimaryButton("Voltar ao pedido", onBackToOrder)
+                        // O colega pode não conseguir ir ao DTI e devolver o equipamento (RA1.3).
+                        SecondaryButton(stringResource(R.string.ask_help_receive_back), onReceiveBack)
                     }
                 }
             }
         }
     }
-
-    // BS1: detalhe do equipamento (vista do ajudador)
-    detail?.let { eq ->
-        EquipmentDetailSheet(
-            equipment = eq, stateLabel = "Em empréstimo",
-            onClose = { detail = null }, onReport = { detail = null },
-        )
-    }
 }
 
 /* ------------------------------- componentes privados ------------------------------- */
-
-@Composable
-private fun PerspectiveChip(label: String, active: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier.height(36.dp).clip(GesKitShapes.Chip)
-            .background(if (active) IsptecPrimary else IsptecSurface)
-            .then(if (active) Modifier else Modifier.border(1.dp, IsptecLine, GesKitShapes.Chip))
-            .selectable(selected = active, role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 14.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(label, style = GesKitText.Caption, color = if (active) Color.White else IsptecTextSecondary)
-    }
-}
 
 @Composable
 private fun HelpSummaryTalao(order: Order) {
@@ -468,24 +353,6 @@ private fun RulesCard() {
                 Text(text, style = GesKitText.BodySmall, color = IsptecTextPrimary, modifier = Modifier.weight(1f))
             }
         }
-    }
-}
-
-@Composable
-private fun HelpEquipmentRow(equipment: Equipment, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clip(GesKitShapes.Card).background(IsptecSurface)
-            .clickable(role = Role.Button, onClick = onClick).padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        EquipmentThumb(equipment.type, size = 48.dp)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(equipment.name, style = GesKitText.Item, color = IsptecTextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(4.dp))
-            EquipmentTagChip(equipment.code)
-        }
-        Icon(Icons.Outlined.ChevronRight, null, Modifier.size(22.dp), tint = IsptecTextSecondary)
     }
 }
 
