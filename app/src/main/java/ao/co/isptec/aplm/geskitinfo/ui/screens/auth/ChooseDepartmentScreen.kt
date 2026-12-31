@@ -40,7 +40,7 @@ import ao.co.isptec.aplm.geskitinfo.ui.theme.IsptecSurface
 import ao.co.isptec.aplm.geskitinfo.ui.theme.IsptecTextPrimary
 import ao.co.isptec.aplm.geskitinfo.ui.theme.IsptecTextSecondary
 
-/** Departamento após o registo Google (RF1.4). O registo Google liga-se a este ecrã na etapa 3. */
+/** Departamento após o registo Google (RF1.4). Abre só na primeira entrada com Google. */
 @Composable
 fun ChooseDepartmentScreen(
     onBack: () -> Unit,

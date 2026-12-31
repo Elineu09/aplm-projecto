@@ -4,23 +4,18 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Assignment
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import ao.co.isptec.aplm.geskitinfo.data.model.ConnectionMode
-import ao.co.isptec.aplm.geskitinfo.data.repository.AppStatusRepository
-import ao.co.isptec.aplm.geskitinfo.data.repository.OrderRepository
-import ao.co.isptec.aplm.geskitinfo.data.repository.ServiceLocator
+import androidx.lifecycle.viewmodel.compose.viewModel
+import ao.co.isptec.aplm.geskitinfo.core.Dates
 import ao.co.isptec.aplm.geskitinfo.ui.components.*
 import ao.co.isptec.aplm.geskitinfo.ui.theme.*
 
@@ -29,23 +24,16 @@ import ao.co.isptec.aplm.geskitinfo.ui.theme.*
  * Usa SuccessTick e ReceiptFooter definidos no E11 (mesmo package).
  * ---------------------------------------------------------------------------------------- */
 
-/** Dados que o zip ainda não modela. */
-private object E12Mock {
-    const val REQUESTER_DEPT = "Engenharias e Tecnologias"
-    const val PICKUP_TIME = "09:42"   // igual a DetailMock.PICKUP_TIME do E14
-}
-
 @Composable
 fun TechnicianReceiptScreen(
     orderId: String,
     onNewOrder: () -> Unit,
     onHome: () -> Unit,
-    orders: OrderRepository = ServiceLocator.orders,
-    status: AppStatusRepository = ServiceLocator.status,
+    vm: ReceiptViewModel = viewModel(),
 ) {
-    val all by orders.orders.collectAsState()
-    val connection by status.connection.collectAsState()
-    val order = all.firstOrNull { it.id == orderId }
+    LaunchedEffect(orderId) { vm.load(orderId) }
+    val s by vm.state.collectAsState()
+    val order = s.order
 
     Column(
         Modifier.fillMaxSize().background(IsptecCanvas).statusBarsPadding().navigationBarsPadding(),
@@ -63,15 +51,11 @@ fun TechnicianReceiptScreen(
             }
 
             if (order == null) {
-                EmptyStateBlock(Icons.Outlined.Assignment, "Pedido não encontrado")
+                Text(
+                    s.error ?: "A carregar comprovativo…",
+                    style = GesKitText.Body, color = IsptecTextSecondary,
+                )
             } else {
-                // 2. Aviso de sincronização (sem ligação ao servidor)
-                if (connection != ConnectionMode.ONLINE) {
-                    InlineNotice(
-                        NoticeVariant.WARNING,
-                        "Comprovativo guardado no telemóvel. Sincroniza quando houver ligação.",
-                    )
-                }
                 // 3. Talão de comprovativo
                 TalaoCard(
                     barColor = IsptecSuccess,
@@ -80,12 +64,12 @@ fun TechnicianReceiptScreen(
                 ) {
                     ReceiptRow("Solicitante", order.requesterName)
                     HorizontalDivider(thickness = 1.dp, color = IsptecLine)
-                    ReceiptRow("Departamento", E12Mock.REQUESTER_DEPT)
+                    ReceiptRow("Departamento", order.requesterDepartment)
                     HorizontalDivider(thickness = 1.dp, color = IsptecLine)
                     ReceiptRow("Referência do pedido", order.code, GesKitText.Code)
                     HorizontalDivider(thickness = 1.dp, color = IsptecLine)
                     ReceiptRow(
-                        "Levantado em", "${order.registeredDate}, ${E12Mock.PICKUP_TIME}",
+                        "Levantado em", order.pickedUpAt?.let { "${Dates.date(it)}, ${Dates.time(it)}" } ?: "-",
                         GesKitText.Body.copy(fontFeatureSettings = "tnum"),
                     )
                 }

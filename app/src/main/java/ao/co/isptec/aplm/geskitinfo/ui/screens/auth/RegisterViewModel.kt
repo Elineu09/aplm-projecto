@@ -45,10 +45,6 @@ class RegisterViewModel(private val auth: AuthRepository = ServiceLocator.auth) 
         if (e.isBlank()) return
         if (!e.isInstitutionalEmail()) {
             _state.update { it.copy(emailError = "Use o email @isptec.co.ao.") }
-            return
-        }
-        viewModelScope.launch {
-            if (auth.emailExists(e)) _state.update { it.copy(emailError = "Este email já tem conta.") }
         }
     }
 
@@ -64,17 +60,12 @@ class RegisterViewModel(private val auth: AuthRepository = ServiceLocator.auth) 
                 is AuthResult.Success -> _state.update { it.copy(loading = false, registered = true) }
                 is AuthResult.Failure -> _state.update {
                     if (r.onEmailField) it.copy(loading = false, emailError = r.message)
-                    else it.copy(loading = false, formError = "Não foi possível criar a conta. Verifique os campos e tente de novo.")
+                    else it.copy(loading = false, formError = r.message)
                 }
+                AuthResult.NeedsDepartment -> _state.update { it.copy(loading = false) } // só acontece com Google
             }
         }
     }
 
-    fun registerWithGoogle() {
-        viewModelScope.launch {
-            _state.update { it.copy(loading = true) }
-            auth.registerWithGoogle()
-            _state.update { it.copy(loading = false, registered = true) }
-        }
-    }
+
 }

@@ -2,12 +2,9 @@ package ao.co.isptec.aplm.geskitinfo.ui.screens.orders
 
 import ao.co.isptec.aplm.geskitinfo.R
 import ao.co.isptec.aplm.geskitinfo.core.Dates
-import ao.co.isptec.aplm.geskitinfo.data.model.Order
+import ao.co.isptec.aplm.geskitinfo.data.FakeLoans
 import ao.co.isptec.aplm.geskitinfo.data.model.ProblemReport
 import ao.co.isptec.aplm.geskitinfo.data.model.ProblemType
-import ao.co.isptec.aplm.geskitinfo.data.repository.OrderRepository
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -15,13 +12,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NewOrderViewModelTest {
-    private object NoOrders : OrderRepository {
-        override val orders: StateFlow<List<Order>> = MutableStateFlow(emptyList())
-    }
-
     private val today = 1_799_366_400_000L
     private var now = Dates.fromPicker(today, 10, 0)
-    private val vm = NewOrderViewModel(NoOrders, now = { now })
+    private val vm = NewOrderViewModel(FakeLoans(), now = { now }).apply { onRequesterEmail("ana@isptec.co.ao") }
 
     @Test
     fun `sem data nao regista e assinala o campo`() {
@@ -53,6 +46,16 @@ class NewOrderViewModelTest {
         vm.onDueDay(today)
         now = Dates.fromPicker(today, 17, 0)
         assertFalse(vm.validate())
+    }
+
+    @Test
+    fun `solicitante sem email institucional e assinalado`() {
+        vm.onDueDay(today)
+        vm.onRequesterEmail("ana@gmail.com")
+        assertFalse(vm.submit())
+        assertEquals(R.string.requester_error, vm.state.value.requesterError)
+        vm.onRequesterEmail("ana@isptec.co.ao")
+        assertNull(vm.state.value.requesterError)
     }
 
     @Test

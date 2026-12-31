@@ -13,11 +13,16 @@ android {
     defaultConfig {
         applicationId = "ao.co.isptec.aplm.geskitinfo"
         minSdk = 24
-        targetSdk = 37
+        targetSdk = 36 // com 37, o Android 17 bloqueia por omissão o acesso à rede local (servidor de testes)
         versionCode = 1
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // 10.0.2.2 é o computador visto de dentro do emulador
+        buildConfigField("String", "SERVER_URL", "\"http://127.0.0.1:8080\"")
+        // Client ID do tipo "Web application"; o mesmo que vai para o servidor
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"351725810770-jq2o17n9uujn5s1n3ucqtmgujas5kf91.apps.googleusercontent.com\"")
     }
 
     buildTypes {
@@ -34,6 +39,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -50,10 +56,13 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.room.ktx)
     implementation(libs.androidx.room.runtime)
+    implementation(libs.googleid)
     ksp(libs.androidx.room.compiler)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))

@@ -25,113 +25,15 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import ao.co.isptec.aplm.geskitinfo.data.mock.MockRepository
+import ao.co.isptec.aplm.geskitinfo.core.Dates
 import ao.co.isptec.aplm.geskitinfo.data.model.*
-import ao.co.isptec.aplm.geskitinfo.data.repository.*
 import ao.co.isptec.aplm.geskitinfo.ui.components.*
 import ao.co.isptec.aplm.geskitinfo.ui.theme.*
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.*
-import kotlinx.coroutines.launch
 
 /* ------------------------------------------------------------------------------------------
  * E10: Rever pedido e confirmar levantamento (rota review_pickup/{orderId})
  * ---------------------------------------------------------------------------------------- */
-
-/**
- * Dados que o zip ainda não modela. O OrderRepository não tem métodos de escrita, por isso
- * os problemas reportados e os levantamentos confirmados ficam aqui, em memória.
- * Quando houver escrita no MockRepository, é só mover estes dois conjuntos para lá.
- */
-private object E10Mock {
-    const val TECHNICIAN = "Luis Almeida"      // mesmo técnico do MockRepository e do E14
-    const val TECHNICIAN_DEPT = "DTI"
-    const val REGISTERED_TIME = "09:38"        // igual a DetailMock.REGISTERED_TIME do E14
-    val problems = MutableStateFlow<List<ProblemReport>>(emptyList())
-    val confirmed = MutableStateFlow<Set<String>>(emptySet())  // ids de pedidos levantados
-}
-
-data class ReviewPickupUiState(
-    val loading: Boolean = true,
-    val order: Order? = null,
-    val problems: List<ProblemReport> = emptyList(),
-    val confirming: Boolean = false,
-    val confirmError: Boolean = false,
-    val problemRegistered: Boolean = false,
-    val connection: ConnectionMode = ConnectionMode.ONLINE,
-) {
-    val offline: Boolean get() = connection != ConnectionMode.ONLINE
-    val busy: Boolean get() = loading || confirming
-    val reportedIds: Set<String> get() = problems.map { it.equipmentId }.toSet()
-}
-
-class ReviewPickupViewModel(
-    orders: OrderRepository = MockRepository,
-    private val status: AppStatusRepository = MockRepository,
-) : ViewModel() {
-
-    private data class Local(
-        val orderId: String? = null,
-        val loading: Boolean = true,
-        val confirming: Boolean = false,
-        val confirmError: Boolean = false,
-        val problemRegistered: Boolean = false,
-    )
-
-    private val local = MutableStateFlow(Local())
-    private var job: Job? = null
-
-    /** Simula a latência do servidor (estado "a carregar"). */
-    fun load(id: String) {
-        if (local.value.orderId == id) return
-        local.value = Local(orderId = id)
-        job?.cancel()
-        job = viewModelScope.launch {
-            delay(350)
-            local.update { it.copy(loading = false) }
-        }
-    }
-
-    fun reportProblem(equipmentId: String, type: ProblemType, description: String) {
-        E10Mock.problems.update { it + ProblemReport(equipmentId, type, description) }
-        local.update { it.copy(problemRegistered = true) }
-    }
-
-    /** Grava o levantamento (mock) e chama onDone. Sem ligação ao servidor falha com erro. */
-    fun confirm(onDone: () -> Unit) {
-        val id = local.value.orderId ?: return
-        if (local.value.confirming) return
-        local.update { it.copy(confirming = true, confirmError = false) }
-        viewModelScope.launch {
-            delay(350)
-            if (status.connection.value != ConnectionMode.ONLINE) {
-                local.update { it.copy(confirming = false, confirmError = true) }
-            } else {
-                E10Mock.confirmed.update { it + id }
-                local.update { it.copy(confirming = false) }
-                onDone()
-            }
-        }
-    }
-
-    val state: StateFlow<ReviewPickupUiState> = combine(
-        orders.orders, status.connection, local, E10Mock.problems,
-    ) { all, conn, l, problems ->
-        ReviewPickupUiState(
-            loading = l.loading || l.orderId == null,
-            order = all.firstOrNull { it.id == l.orderId },
-            problems = problems,
-            confirming = l.confirming,
-            confirmError = l.confirmError,
-            problemRegistered = l.problemRegistered,
-            connection = conn,
-        )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReviewPickupUiState())
-}
 
 @Composable
 fun ReviewPickupScreen(
@@ -166,17 +68,7 @@ fun ReviewPickupScreen(
             if (s.problemRegistered) {
                 item { InlineNotice(NoticeVariant.SUCCESS, "Problema registado.") }
             }
-            if (s.confirmError) {
-                item {
-                    InlineNotice(
-                        NoticeVariant.ERROR, "Não foi possível confirmar. O pedido continua por levantar.",
-                        actionLabel = "Tentar de novo", onAction = confirm,
-                    )
-                }
-            }
-            if (s.offline) {
-                item { InlineNotice(NoticeVariant.INFO, "É preciso ligação ao servidor para confirmar.") }
-            }
+            s.error?.let { msg -> item { InlineNotice(NoticeVariant.ERROR, msg) } }
 
             if (s.loading) {
                 item { SkeletonBlock(Modifier.fillMaxWidth().height(96.dp)) }
@@ -223,13 +115,13 @@ fun ReviewPickupScreen(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     PrimaryButton(
-                        text = if (s.busy) "A confirmar…" else "Confirmar levantamento",
+                        text = if (s.working) "A confirmar…" else "Confirmar levantamento",
                         onClick = confirm,
-                        enabled = !s.busy && !s.offline && order != null,
+                        enabled = !s.loading && !s.working && order != null,
                     )
                     GesKitTextButton(
                         "Cancelar pedido", { showCancel = true },
-                        Modifier.fillMaxWidth(), destructive = true, enabled = !s.confirming,
+                        Modifier.fillMaxWidth(), destructive = true, enabled = !s.working,
                     )
                 }
             }
@@ -259,7 +151,7 @@ fun ReviewPickupScreen(
             title = "Cancelar este pedido?",
             message = "O levantamento não será feito e o pedido fica cancelado.",
             confirmLabel = "Cancelar pedido", dismissLabel = "Voltar",
-            onConfirm = { showCancel = false; onCancelled() },
+            onConfirm = { showCancel = false; vm.cancel(onCancelled) },
             onDismiss = { showCancel = false },
         )
     }
@@ -280,12 +172,12 @@ private fun PickupTalao(order: Order) {
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            "Registado por ${E10Mock.TECHNICIAN}, ${E10Mock.TECHNICIAN_DEPT}",
+            "Registado por ${order.technicianName}, DTI",
             style = GesKitText.BodySmall, color = IsptecPrimary,
         )
         Spacer(Modifier.height(2.dp))
         Text(
-            "${order.registeredDate}, ${E10Mock.REGISTERED_TIME}",
+            "${order.registeredDate}, ${Dates.time(order.registeredAt)}",
             style = GesKitText.CaptionTabular, color = IsptecTextSecondary,
         )
     }

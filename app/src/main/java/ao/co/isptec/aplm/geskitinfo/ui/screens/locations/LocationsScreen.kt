@@ -187,7 +187,7 @@ data class LocationsUiState(
     val permissionDenied: Boolean = false,
 )
 
-class LocationsViewModel(auth: AuthRepository = MockRepository) : ViewModel() {
+class LocationsViewModel(auth: AuthRepository = ServiceLocator.auth) : ViewModel() {
 
     private data class Local(
         val loading: Boolean = true,

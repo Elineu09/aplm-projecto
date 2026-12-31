@@ -46,7 +46,6 @@ import ao.co.isptec.aplm.geskitinfo.R
 import ao.co.isptec.aplm.geskitinfo.core.CodeType
 import ao.co.isptec.aplm.geskitinfo.ui.components.*
 import ao.co.isptec.aplm.geskitinfo.ui.theme.*
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /* ------------------------------------------------------------------------------------------
@@ -80,7 +79,8 @@ fun ScanPickupScreen(
         prefix = s.type.prefix,
         placeholder = "0137",
         submitLabel = stringResource(R.string.scan_submit),
-        simulatedDigits = "0137",
+        // Só os pedidos vêm do servidor; repasse e ajuda continuam simulados
+        simulatedDigits = if (s.type == CodeType.ORDER) null else "0137",
         resolve = { digits -> vm.resolve(s.type.prefix + digits) },
         onFound = { found ->
             when (found.type) {
@@ -123,8 +123,8 @@ fun CodeScanScreen(
     prefix: String,
     placeholder: String,
     submitLabel: String,
-    simulatedDigits: String,
-    resolve: (digits: String) -> ScanResult,
+    simulatedDigits: String?,   // null = sem simulação; o leitor de QR entra aqui quando for aprovado
+    resolve: suspend (digits: String) -> ScanResult,
     onFound: (ScanResult.Found) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -141,15 +141,13 @@ fun CodeScanScreen(
     LightIconsOnStatusBar()
     LaunchedEffect(prefix) { error = null }
 
-    /** Simula a abertura do pedido (450 ms) e depois resolve o código. */
     fun search(code: String) {
         if (opening) return
         error = null
         opening = true
         scope.launch {
-            delay(450)
             when (val r = resolve(code)) {
-                is ScanResult.Found -> onFound(r)
+                is ScanResult.Found -> { opening = false; onFound(r) }
                 is ScanResult.Failure -> { error = r.message; opening = false }
             }
         }
@@ -172,7 +170,7 @@ fun CodeScanScreen(
                 }
                 Spacer(Modifier.height(16.dp))
             }
-            ScanWindow(active = opening, onClick = { search(simulatedDigits) })
+            ScanWindow(active = opening, onClick = { simulatedDigits?.let { search(it) } })
             Spacer(Modifier.height(24.dp))
             Text(
                 if (opening) openingText else hint,
