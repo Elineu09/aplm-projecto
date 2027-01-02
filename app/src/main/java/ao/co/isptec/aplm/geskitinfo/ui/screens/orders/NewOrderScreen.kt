@@ -1,5 +1,6 @@
 package ao.co.isptec.aplm.geskitinfo.ui.screens.orders
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,6 +16,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,43 +33,54 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ao.co.isptec.aplm.geskitinfo.R
 import ao.co.isptec.aplm.geskitinfo.core.Dates
 import ao.co.isptec.aplm.geskitinfo.data.model.*
 import ao.co.isptec.aplm.geskitinfo.ui.components.*
 import ao.co.isptec.aplm.geskitinfo.ui.theme.*
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /* ------------------------------------------------------------------------------------------
- * E07: Novo pedido (rota new_order). Técnico compõe a lista de equipamentos.
+ * E07: Novo pedido (rota new_order?orderId={orderId}). Técnico compõe a lista de equipamentos.
+ * Com orderId, altera um pedido já registado e ainda por levantar (RF3.5).
  * ---------------------------------------------------------------------------------------- */
 
 @Composable
 fun NewOrderScreen(
+    orderId: String?,
     onBack: () -> Unit,
-    onRegister: (orderId: String) -> Unit,
+    onSaved: (orderId: String) -> Unit,
     onCancelled: () -> Unit,
     vm: NewOrderViewModel = viewModel(),
 ) {
-    val s by vm.state.collectAsState()
+    val s by vm.state.collectAsStateWithLifecycle()
     var detail by remember { mutableStateOf<Equipment?>(null) }
-    var report by remember { mutableStateOf<Equipment?>(null) }
     var showCancel by remember { mutableStateOf(false) }
-    var problemSent by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val withDtiLocation = rememberDtiLocationPermission()
+    // Voltar de um pedido já registado mostra outra vez o código, sem gravar as alterações.
+    // Se o pedido não abriu, o código também não abriria: volta ao início.
+    val goBack = { if (orderId == null || s.loadError != null) onBack() else onSaved(orderId) }
+    val editing = orderId != null
+    val ready = !editing || s.editing != null
 
-    LaunchedEffect(s.createdOrderId) { s.createdOrderId?.let { onRegister(it); vm.onNavigated() } }
-    LaunchedEffect(problemSent) { if (problemSent) { delay(3000); problemSent = false } }
+    LaunchedEffect(orderId) { orderId?.let(vm::edit) }
+    LaunchedEffect(s.savedOrderId) { s.savedOrderId?.let { vm.onNavigated(); onSaved(it) } }
+    BackHandler(enabled = editing, onBack = goBack)
 
     Column(
         Modifier.fillMaxSize().background(IsptecCanvas).statusBarsPadding().navigationBarsPadding().imePadding(),
     ) {
         InternalHeader(
-            title = "Novo pedido", onBack = onBack,
-            rightAction = { GesKitTextButton("Cancelar", { showCancel = true }) },
+            title = s.editing?.let { stringResource(R.string.order_edit_title, it.code) }
+                ?: stringResource(if (editing) R.string.order_edit_loading else R.string.order_new_title),
+            onBack = goBack,
+            rightAction = {
+                GesKitTextButton(stringResource(R.string.action_cancel), { showCancel = true }, enabled = ready && !s.sending)
+            },
         )
 
         LazyColumn(
@@ -75,11 +88,24 @@ fun NewOrderScreen(
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            if (problemSent) item { InlineNotice(NoticeVariant.SUCCESS, "Problema registado.") }
+            s.loadError?.let { msg ->
+                item {
+                    InlineNotice(
+                        NoticeVariant.ERROR, msg,
+                        actionLabel = stringResource(R.string.action_retry), onAction = { orderId?.let(vm::edit) },
+                    )
+                }
+            }
+            if (!ready) {
+                if (s.loadError == null) items(4) { SkeletonBlock(Modifier.fillMaxWidth().height(88.dp)) }
+                return@LazyColumn
+            }
 
             // 1. Solicitante
             item {
-                InputField(
+                s.editing?.let {
+                    InputField(stringResource(R.string.requester), it.requesterName, {}, enabled = false)
+                } ?: InputField(
                     stringResource(R.string.requester_email), s.requesterEmail, vm::onRequesterEmail,
                     placeholder = stringResource(R.string.requester_email_placeholder),
                     keyboardType = KeyboardType.Email, enabled = !s.sending,
@@ -99,9 +125,9 @@ fun NewOrderScreen(
             // 3. Leitor QR + entrada manual
             item {
                 Column {
-                    ScannerViewport(s.searching, vm::toggleManual)
+                    ScannerViewport(s.searching, vm::onScanned)
                     Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.End) {
-                        GesKitTextButton("Escrever código", vm::toggleManual)
+                        GesKitTextButton(stringResource(R.string.equipment_type_code), vm::toggleManual)
                     }
                     if (s.showManual) {
                         ManualCodeCard(s.digits, vm::onDigits, s.digits.length >= 4 && !s.searching, vm::addManual)
@@ -137,10 +163,18 @@ fun NewOrderScreen(
             HorizontalDivider(thickness = 1.dp, color = IsptecLine)
             Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp)) {
                 PrimaryButton(
-                    if (s.sending) "A registar…" else "Registar pedido (${s.items.size})",
+                    when {
+                        s.sending -> stringResource(if (editing) R.string.order_saving else R.string.order_registering)
+                        editing -> stringResource(R.string.order_save, s.items.size)
+                        else -> stringResource(R.string.order_register, s.items.size)
+                    },
                     {
-                        // o erro pode estar fora do ecrã
-                        if (!vm.submit()) scope.launch { listState.animateScrollToItem(0) }
+                        when {
+                            // o campo com erro pode estar fora do ecrã
+                            !vm.validate() -> scope.launch { listState.animateScrollToItem(0) }
+                            editing -> vm.submit()
+                            else -> withDtiLocation(vm::submit) // RN06: só o registo exige estar no DTI
+                        }
                     },
                     enabled = s.items.isNotEmpty() && !s.sending,
                 )
@@ -153,26 +187,17 @@ fun NewOrderScreen(
         EquipmentDetailSheet(
             equipment = eq, stateLabel = "Disponível",
             onClose = { detail = null },
-            onReport = { detail = null; report = eq },
-        )
-    }
-    // BS2
-    report?.let { eq ->
-        ReportProblemSheet(
-            eq, onCancel = { report = null },
-            onSend = { type, description ->
-                vm.reportProblem(eq.id, type, description)
-                report = null
-                problemSent = true
-            },
+            onReport = null, // os problemas relatam-se no levantamento e na devolução (RF3.7, RF3.13)
         )
     }
     // BS5
     if (showCancel) {
         ConfirmActionSheet(
-            title = "Cancelar este pedido?", message = "A lista de equipamentos será descartada.",
-            confirmLabel = "Cancelar pedido", dismissLabel = "Continuar a editar",
-            onConfirm = { showCancel = false; onCancelled() },
+            title = stringResource(R.string.order_cancel_title),
+            message = stringResource(if (editing) R.string.order_cancel_registered else R.string.order_cancel_draft),
+            confirmLabel = stringResource(R.string.order_cancel_confirm),
+            dismissLabel = stringResource(R.string.order_cancel_dismiss),
+            onConfirm = { showCancel = false; vm.cancel(onCancelled) },
             onDismiss = { showCancel = false },
         )
     }
@@ -221,11 +246,22 @@ private fun DueBlock(s: NewOrderUiState, onDay: (Long) -> Unit, onTime: (Int, In
     }
 }
 
+/** A câmara só se liga ao tocar e fica ligada para ler vários equipamentos seguidos. */
 @Composable
-private fun ScannerViewport(scanning: Boolean, onClick: () -> Unit) {
+private fun ScannerViewport(searching: Boolean, onScanned: (String) -> Unit) {
+    var cameraOn by rememberSaveable { mutableStateOf(false) }
+    if (cameraOn) {
+        Box(Modifier.fillMaxWidth().height(240.dp).clip(GesKitShapes.Card).background(IsptecPrimary)) {
+            QrCamera(onScanned, Modifier.fillMaxSize())
+            if (searching) ScannerCaption(stringResource(R.string.equipment_searching))
+        }
+        GesKitTextButton(stringResource(R.string.camera_close), { cameraOn = false })
+        return
+    }
+    val open = stringResource(R.string.equipment_scan_hint)
     Box(
         Modifier.fillMaxWidth().height(168.dp).clip(GesKitShapes.Card).background(IsptecPrimary)
-            .clickable(onClickLabel = "Ler equipamento", role = Role.Button, onClick = onClick),
+            .clickable(onClickLabel = open, role = Role.Button, onClick = { cameraOn = true }),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.fillMaxSize()) {
@@ -253,12 +289,16 @@ private fun ScannerViewport(scanning: Boolean, onClick: () -> Unit) {
             Icons.Outlined.QrCodeScanner, null,
             Modifier.size(28.dp).offset(y = (-10).dp), tint = Color.White.copy(alpha = 0.5f),
         )
-        Text(
-            if (scanning) "A identificar…" else stringResource(R.string.equipment_scan_hint),
-            style = GesKitText.BodySmall, color = Color.White,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
-        )
+        ScannerCaption(if (searching) stringResource(R.string.equipment_searching) else open)
     }
+}
+
+@Composable
+private fun BoxScope.ScannerCaption(text: String) {
+    Text(
+        text, style = GesKitText.BodySmall, color = Color.White,
+        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
+    )
 }
 
 private fun DrawScope.corner(x: Float, y: Float, sx: Float, sy: Float, arm: Float, r: Float) {

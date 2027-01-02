@@ -1,51 +1,65 @@
 package ao.co.isptec.aplm.geskitinfo.ui.screens.returnflow
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Assignment
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import ao.co.isptec.aplm.geskitinfo.data.mock.MockRepository
-import ao.co.isptec.aplm.geskitinfo.data.model.ConnectionMode
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import ao.co.isptec.aplm.geskitinfo.R
+import ao.co.isptec.aplm.geskitinfo.core.Dates
 import ao.co.isptec.aplm.geskitinfo.data.model.DeliveryStatus
-import ao.co.isptec.aplm.geskitinfo.data.repository.AppStatusRepository
-import ao.co.isptec.aplm.geskitinfo.data.repository.OrderRepository
-import ao.co.isptec.aplm.geskitinfo.data.repository.ServiceLocator
-import ao.co.isptec.aplm.geskitinfo.ui.components.*
+import ao.co.isptec.aplm.geskitinfo.data.model.Order
+import ao.co.isptec.aplm.geskitinfo.ui.components.InlineNotice
+import ao.co.isptec.aplm.geskitinfo.ui.components.NoticeVariant
+import ao.co.isptec.aplm.geskitinfo.ui.components.SkeletonBlock
+import ao.co.isptec.aplm.geskitinfo.ui.components.TalaoCard
 import ao.co.isptec.aplm.geskitinfo.ui.screens.pickup.ReceiptFooter
+import ao.co.isptec.aplm.geskitinfo.ui.screens.pickup.ReceiptViewModel
 import ao.co.isptec.aplm.geskitinfo.ui.screens.pickup.SuccessTick
-import ao.co.isptec.aplm.geskitinfo.ui.theme.*
+import ao.co.isptec.aplm.geskitinfo.ui.theme.GesKitText
+import ao.co.isptec.aplm.geskitinfo.ui.theme.IsptecCanvas
+import ao.co.isptec.aplm.geskitinfo.ui.theme.IsptecError
+import ao.co.isptec.aplm.geskitinfo.ui.theme.IsptecLine
+import ao.co.isptec.aplm.geskitinfo.ui.theme.IsptecSuccess
+import ao.co.isptec.aplm.geskitinfo.ui.theme.IsptecTextPrimary
+import ao.co.isptec.aplm.geskitinfo.ui.theme.IsptecTextSecondary
 
 /* ------------------------------------------------------------------------------------------
- * E18: Recepção concluída, técnico (rota return_completed/{orderId}?problemsCount={count})
- * Usa SuccessTick e ReceiptFooter do E11 (package pickup).
+ * E18: Recepção concluída, técnico (rota return_completed/{orderId})
+ * Só se abre depois de o servidor registar a recepção. Usa as peças de comprovativo do E11.
  * ---------------------------------------------------------------------------------------- */
-
-private object E18Mock {
-    const val RECEIVED_TIME = "15:12"   // igual a DetailMock.RETURN_TIME do E14
-}
 
 @Composable
 fun ReturnCompletedScreen(
     orderId: String,
-    problemsCount: Int,
     onReceiveAnother: () -> Unit,
     onHome: () -> Unit,
-    orders: OrderRepository = ServiceLocator.orders,
-    status: AppStatusRepository = ServiceLocator.status,
+    vm: ReceiptViewModel = viewModel(),
 ) {
-    val all by orders.orders.collectAsState()
-    val connection by status.connection.collectAsState()
-    val order = all.firstOrNull { it.id == orderId }
+    LaunchedEffect(orderId) { vm.load(orderId) }
+    val s by vm.state.collectAsStateWithLifecycle()
 
     Column(
         Modifier.fillMaxSize().background(IsptecCanvas).statusBarsPadding().navigationBarsPadding(),
@@ -58,50 +72,57 @@ fun ReturnCompletedScreen(
             Column {
                 SuccessTick()
                 Spacer(Modifier.height(16.dp))
-                Text("Recepção realizada com sucesso.", style = GesKitText.Title, color = IsptecTextPrimary)
+                Text(stringResource(R.string.return_done), style = GesKitText.Title, color = IsptecTextPrimary)
             }
-
-            if (order == null) {
-                EmptyStateBlock(Icons.Outlined.Assignment, "Pedido não encontrado")
-            } else {
-                if (connection != ConnectionMode.ONLINE) {
-                    InlineNotice(
-                        NoticeVariant.WARNING,
-                        "Registado no telemóvel. Sincroniza quando houver ligação.",
-                    )
-                }
-                val late = order.delivery == DeliveryStatus.ATRASADA
-                TalaoCard(
-                    barColor = IsptecSuccess,
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                ) {
-                    SummaryRow("Referência", order.code, GesKitText.Code)
-                    HorizontalDivider(thickness = 1.dp, color = IsptecLine)
-                    SummaryRow("Recebido de", order.requesterName)
-                    HorizontalDivider(thickness = 1.dp, color = IsptecLine)
-                    SummaryRow(
-                        "Recebido em", "${order.dueDate}, ${E18Mock.RECEIVED_TIME}",
-                        GesKitText.Body.copy(fontFeatureSettings = "tnum"),
-                    )
-                    HorizontalDivider(thickness = 1.dp, color = IsptecLine)
-                    SummaryRow(
-                        "Estado de entrega", if (late) "Atrasada" else "Normal",
-                        if (late) GesKitText.Body.copy(fontWeight = FontWeight.Medium) else GesKitText.Body,
-                        valueColor = if (late) IsptecError else IsptecTextPrimary,
-                    )
-                    if (problemsCount > 0) {
-                        HorizontalDivider(thickness = 1.dp, color = IsptecLine)
-                        SummaryRow("Problemas reportados", problemsCount.toString())
-                    }
-                }
+            val order = s.order
+            val error = s.error
+            when {
+                order != null -> ReturnSummary(order)
+                error != null -> InlineNotice(
+                    NoticeVariant.ERROR, error,
+                    actionLabel = stringResource(R.string.action_retry), onAction = { vm.load(orderId) },
+                )
+                else -> SkeletonBlock(Modifier.fillMaxWidth().height(240.dp))
             }
         }
 
         ReceiptFooter(
-            primaryLabel = "Receber outro equipamento", onPrimary = onReceiveAnother,
-            secondaryLabel = "Voltar ao início", onSecondary = onHome,
+            primaryLabel = stringResource(R.string.return_receive_another), onPrimary = onReceiveAnother,
+            secondaryLabel = stringResource(R.string.action_go_home), onSecondary = onHome,
         )
+    }
+}
+
+@Composable
+private fun ReturnSummary(order: Order) {
+    val late = order.delivery == DeliveryStatus.ATRASADA
+    val tabular = GesKitText.Body.copy(fontFeatureSettings = "tnum")
+    TalaoCard(
+        barColor = IsptecSuccess,
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        SummaryRow(stringResource(R.string.order_reference), order.code, GesKitText.Code)
+        HorizontalDivider(thickness = 1.dp, color = IsptecLine)
+        SummaryRow(stringResource(R.string.return_from), order.requesterName)
+        HorizontalDivider(thickness = 1.dp, color = IsptecLine)
+        SummaryRow(
+            stringResource(R.string.return_at),
+            order.returnedAt?.let { "${Dates.date(it)}, ${Dates.time(it)}" } ?: "-", tabular,
+        )
+        HorizontalDivider(thickness = 1.dp, color = IsptecLine)
+        SummaryRow(stringResource(R.string.return_by), order.receivedByName ?: "-")
+        HorizontalDivider(thickness = 1.dp, color = IsptecLine)
+        SummaryRow(
+            stringResource(R.string.delivery_status),
+            stringResource(if (late) R.string.delivery_late else R.string.delivery_normal),
+            if (late) GesKitText.Body.copy(fontWeight = FontWeight.Medium) else GesKitText.Body,
+            valueColor = if (late) IsptecError else IsptecTextPrimary,
+        )
+        if (order.problems.isNotEmpty()) {
+            HorizontalDivider(thickness = 1.dp, color = IsptecLine)
+            SummaryRow(stringResource(R.string.return_problems), order.problems.size.toString(), tabular)
+        }
     }
 }
 
@@ -116,4 +137,3 @@ private fun SummaryRow(
         Text(value, style = valueStyle, color = valueColor)
     }
 }
-

@@ -2,8 +2,8 @@ package ao.co.isptec.aplm.geskitinfo.ui.screens.orders
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import ao.co.isptec.aplm.geskitinfo.core.OperationException
 import ao.co.isptec.aplm.geskitinfo.data.model.Order
-import ao.co.isptec.aplm.geskitinfo.data.remote.ApiException
 import ao.co.isptec.aplm.geskitinfo.data.repository.LoanRepository
 import ao.co.isptec.aplm.geskitinfo.data.repository.ServiceLocator
 import kotlinx.coroutines.Job
@@ -20,9 +20,12 @@ data class OrderCodeUiState(
     val loading: Boolean = true,
     val order: Order? = null,
     val working: Boolean = false,
-    val message: String? = null,
+    /** Falha ao consultar o pedido; desaparece quando a ligação volta. */
+    val loadError: String? = null,
+    /** Levantamento ou cancelamento recusado; fica até à próxima acção. */
+    val actionError: String? = null,
 ) {
-    val error: Boolean get() = !loading && order == null
+    val notFound: Boolean get() = !loading && order == null
     val pickedUp: Boolean get() = order?.pickedUpAt != null
     val cancelled: Boolean get() = order?.cancelledAt != null
 }
@@ -33,48 +36,55 @@ class OrderCodeViewModel(private val loans: LoanRepository = ServiceLocator.loan
     val state: StateFlow<OrderCodeUiState> = _state.asStateFlow()
 
     private var orderId: String? = null
-    private var job: Job? = null
+    private var polling: Job? = null
+
+    fun load(id: String) {
+        if (orderId == id) return
+        orderId = id
+        _state.value = OrderCodeUiState()
+        poll(id)
+    }
+
+    fun retry() {
+        val id = orderId ?: return
+        _state.update { it.copy(loading = it.order == null, loadError = null) }
+        poll(id)
+    }
 
     /** Enquanto o código está no ecrã, pergunta ao servidor se o solicitante já levantou. */
-    fun load(id: String, force: Boolean = false) {
-        if (!force && orderId == id) return
-        orderId = id
-        job?.cancel()
-        _state.value = OrderCodeUiState()
-        job = viewModelScope.launch {
+    private fun poll(id: String) {
+        polling?.cancel()
+        polling = viewModelScope.launch {
             while (true) {
                 try {
                     val order = loans.findById(id)
-                    _state.update { it.copy(loading = false, order = order, message = null) }
+                    _state.update { it.copy(loading = false, order = order, loadError = null) }
                     if (order.pickedUpAt != null || order.cancelledAt != null) break
-                } catch (e: ApiException) {
-                    _state.update { it.copy(loading = false, message = e.message) }
+                } catch (e: OperationException) {
+                    _state.update { it.copy(loading = false, loadError = e.message) }
                 }
                 delay(POLL_MS)
             }
         }
     }
 
-    fun retry() { orderId?.let { load(it, force = true) } }
-
     fun pickupMyself() = act { loans.pickup(it) }
 
-    /** onDone só corre se o servidor aceitar o cancelamento. */
-    fun cancel(onDone: () -> Unit) = act(onDone) { loans.cancel(it) }
+    fun cancel() = act { loans.cancel(it) }
 
-    private fun act(onDone: () -> Unit = {}, call: suspend (String) -> Order) {
+    /** O resultado chega pelo estado: [OrderCodeUiState.pickedUp] ou [OrderCodeUiState.cancelled]. */
+    private fun act(call: suspend (String) -> Order) {
         val id = orderId ?: return
         if (_state.value.working) return
-        job?.cancel()
+        polling?.cancel()
         viewModelScope.launch {
-            _state.update { it.copy(working = true, message = null) }
+            _state.update { it.copy(working = true, actionError = null) }
             try {
                 val order = call(id)
                 _state.update { it.copy(working = false, order = order) }
-                onDone()
-            } catch (e: ApiException) {
-                load(id, force = true)
-                _state.update { it.copy(message = e.message) }
+            } catch (e: OperationException) {
+                _state.update { it.copy(working = false, actionError = e.message) }
+                poll(id)
             }
         }
     }

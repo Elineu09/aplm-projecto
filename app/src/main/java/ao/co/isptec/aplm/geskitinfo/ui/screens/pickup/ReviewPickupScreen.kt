@@ -1,10 +1,5 @@
 package ao.co.isptec.aplm.geskitinfo.ui.screens.pickup
 
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -19,16 +14,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ao.co.isptec.aplm.geskitinfo.core.Dates
 import ao.co.isptec.aplm.geskitinfo.data.model.*
 import ao.co.isptec.aplm.geskitinfo.ui.components.*
+import ao.co.isptec.aplm.geskitinfo.ui.screens.problems.ProblemNotice
+import ao.co.isptec.aplm.geskitinfo.ui.screens.problems.ProblemUiState
 import ao.co.isptec.aplm.geskitinfo.ui.theme.*
 
 /* ------------------------------------------------------------------------------------------
@@ -44,14 +40,15 @@ fun ReviewPickupScreen(
     vm: ReviewPickupViewModel = viewModel(),
 ) {
     LaunchedEffect(orderId) { vm.load(orderId) }
-    val s by vm.state.collectAsState()
+    val s by vm.state.collectAsStateWithLifecycle()
     val order = s.order
 
     var detailEquipment by remember { mutableStateOf<Equipment?>(null) }
     var reportEquipment by remember { mutableStateOf<Equipment?>(null) }
     var showCancel by remember { mutableStateOf(false) }
 
-    val confirm: () -> Unit = { vm.confirm { onConfirmed(orderId) } }
+    val withDtiLocation = rememberDtiLocationPermission()
+    val confirm: () -> Unit = { withDtiLocation { vm.confirm { onConfirmed(orderId) } } }
     val notFound = !s.loading && order == null
 
     Column(
@@ -65,9 +62,7 @@ fun ReviewPickupScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             // 1. Avisos condicionais
-            if (s.problemRegistered) {
-                item { InlineNotice(NoticeVariant.SUCCESS, "Problema registado.") }
-            }
+            if (s.problem != ProblemUiState()) item { ProblemNotice(s.problem, vm::retryProblem) }
             s.error?.let { msg -> item { InlineNotice(NoticeVariant.ERROR, msg) } }
 
             if (s.loading) {
@@ -87,7 +82,7 @@ fun ReviewPickupScreen(
                         Spacer(Modifier.height(12.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             order.equipment.forEach { eq ->
-                                EquipmentRowCard(eq, reported = eq.id in s.reportedIds) { detailEquipment = eq }
+                                EquipmentRowCard(eq, reported = order.problemsOf(eq).isNotEmpty()) { detailEquipment = eq }
                             }
                         }
                     }
@@ -132,9 +127,10 @@ fun ReviewPickupScreen(
     detailEquipment?.let { eq ->
         EquipmentDetailSheet(
             equipment = eq,
-            stateLabel = if (eq.id in s.reportedIds) "Problema reportado" else "Por levantar",
+            stateLabel = "Por levantar",
             onClose = { detailEquipment = null },
-            onReport = { detailEquipment = null; reportEquipment = eq },
+            onReport = if (s.problem.sending) null else ({ detailEquipment = null; reportEquipment = eq }),
+            problems = order?.problemsOf(eq).orEmpty(),
         )
     }
     // BS2: reportar problema
@@ -142,7 +138,7 @@ fun ReviewPickupScreen(
         ReportProblemSheet(
             equipment = eq,
             onCancel = { reportEquipment = null },
-            onSend = { type, description -> reportEquipment = null; vm.reportProblem(eq.id, type, description) },
+            onSend = { type, description -> reportEquipment = null; vm.reportProblem(eq, type, description) },
         )
     }
     // BS5: cancelar pedido
@@ -241,16 +237,4 @@ private fun ReturnCard(order: Order) {
             Text(order.location, style = GesKitText.BodySmall, color = IsptecPrimary)
         }
     }
-}
-
-/** Bloco cinzento com pulsação suave, usado no estado "a carregar". */
-@Composable
-private fun SkeletonBlock(modifier: Modifier, shape: Shape = GesKitShapes.Card) {
-    val transition = rememberInfiniteTransition(label = "skeleton")
-    val pulse by transition.animateFloat(
-        initialValue = 0.6f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1200), RepeatMode.Reverse),
-        label = "skeletonAlpha",
-    )
-    Box(modifier.alpha(pulse).background(IsptecSurface2, shape))
 }

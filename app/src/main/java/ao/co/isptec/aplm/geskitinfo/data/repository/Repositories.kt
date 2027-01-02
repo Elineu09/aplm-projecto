@@ -1,6 +1,7 @@
 package ao.co.isptec.aplm.geskitinfo.data.repository
 
 import ao.co.isptec.aplm.geskitinfo.data.model.*
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 interface AuthRepository {
@@ -13,8 +14,16 @@ interface AuthRepository {
     fun logout()
 }
 
+/** Estado do último pedido da lista ao servidor. */
+data class ListStatus(val loading: Boolean = false, val error: String? = null)
+
+private val LOCAL_LIST = MutableStateFlow(ListStatus())
+
 interface OrderRepository {
     val orders: StateFlow<List<Order>>
+
+    /** As listas locais estão sempre prontas. */
+    val listStatus: StateFlow<ListStatus> get() = LOCAL_LIST
 
     suspend fun getOrder(id: String): Order? = orders.value.firstOrNull { it.id == id }
 
@@ -22,14 +31,22 @@ interface OrderRepository {
     fun refresh() {}
 }
 
-/** Registo do pedido e levantamento (F3), no servidor. Todas as funções podem lançar ApiException. */
+/** Empréstimo e devolução (F3), no servidor. Todas as funções podem lançar OperationException. */
 interface LoanRepository {
     suspend fun findEquipment(code: String): AvailableEquipment
     suspend fun createOrder(requesterEmail: String, codes: List<String>, dueAt: Long, careNote: String?): Order
+    /** Só antes do levantamento (RF3.5). O código e o solicitante não mudam. */
+    suspend fun updateOrder(id: String, codes: List<String>, dueAt: Long, careNote: String?): Order
     suspend fun findByCode(code: String): Order
     suspend fun findById(id: String): Order
     suspend fun pickup(id: String): Order
     suspend fun cancel(id: String): Order
+    suspend fun registerReturn(id: String): Order
+
+    /** [operationId] é gerado uma vez por relato e repetido em cada nova tentativa, para não gravar duas vezes. */
+    suspend fun reportProblem(
+        orderId: String, equipmentCode: String, type: ProblemType, description: String, operationId: String,
+    ): Order
 }
 
 interface AppStatusRepository {

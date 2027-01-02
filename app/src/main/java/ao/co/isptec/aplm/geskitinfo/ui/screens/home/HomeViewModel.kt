@@ -20,11 +20,12 @@ data class HomeUiState(
 
 class HomeViewModel(
     auth: AuthRepository = ServiceLocator.auth,
-    orders: OrderRepository = ServiceLocator.orders,
+    private val orders: OrderRepository = ServiceLocator.orders,
     status: AppStatusRepository = ServiceLocator.status,
 ) : ViewModel() {
 
-    init { orders.refresh() }
+    /** O técnico pode ter registado uma devolução entretanto: actualiza sempre que o ecrã reaparece. */
+    fun refresh() = orders.refresh()
 
     val state: StateFlow<HomeUiState> = combine(
         auth.currentUser, status.connection, status.unreadNotifications, orders.orders

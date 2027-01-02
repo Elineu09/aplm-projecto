@@ -4,6 +4,8 @@ import android.content.Context
 import ao.co.isptec.aplm.geskitinfo.BuildConfig
 import ao.co.isptec.aplm.geskitinfo.data.local.SessionStore
 import ao.co.isptec.aplm.geskitinfo.data.mock.MockRepository
+import ao.co.isptec.aplm.geskitinfo.location.DtiPresence
+import ao.co.isptec.aplm.geskitinfo.location.LocationManagerSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -26,6 +28,9 @@ object ServiceLocator {
         val remoteOrders = RemoteOrderRepository(remoteAuth.api, remoteAuth.currentUser, scope)
         auth = remoteAuth
         orders = remoteOrders
-        loans = remoteOrders
+        val presence = DtiPresence(
+            RemoteConfigRepository(remoteAuth.api), LocationManagerSource(context.applicationContext),
+        )
+        loans = GuardedLoanRepository(remoteOrders, presence, remoteAuth.currentUser)
     }
 }

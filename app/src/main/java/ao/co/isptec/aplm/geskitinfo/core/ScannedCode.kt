@@ -26,6 +26,11 @@ fun parseScannedCode(raw: String): ScannedCode? {
     return if (NUMBER.matches(number)) ScannedCode(type, number) else null
 }
 
+private val EQUIPMENT = Regex("EQ-\\d{4,}")
+
+/** Código da etiqueta de um equipamento (ex.: EQ-0482), ou null se o QR for de outra coisa. */
+fun parseEquipmentCode(raw: String): String? = raw.trim().uppercase().takeIf { EQUIPMENT.matches(it) }
+
 /**
  * Código de repasse ou de ajuda derivado do número do pedido.
  * Provisório: quando o repasse e a ajuda forem gravados, cada um terá o seu próprio número.

@@ -3,131 +3,46 @@ package ao.co.isptec.aplm.geskitinfo.ui.screens.orders
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import ao.co.isptec.aplm.geskitinfo.R
 import ao.co.isptec.aplm.geskitinfo.data.model.*
-import ao.co.isptec.aplm.geskitinfo.data.repository.*
 import ao.co.isptec.aplm.geskitinfo.ui.components.*
+import ao.co.isptec.aplm.geskitinfo.ui.screens.problems.ProblemNotice
+import ao.co.isptec.aplm.geskitinfo.ui.screens.problems.ProblemUiState
 import ao.co.isptec.aplm.geskitinfo.ui.theme.*
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.*
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.CancellationException
-
-/** Contacto do DTI. Mais tarde vem da configuração do servidor. */
-private object DtiContact {
-    const val EMAIL = "dti@isptec.co.ao"
-    const val PHONE = "+244 226 940 523"
-}
 
 enum class StepState { DONE, PENDING, LATE }
 data class StepUi(val label: String, val caption: String, val state: StepState)
 data class InfoRow(val label: String, val value: String, val care: Boolean = false)
 data class TimelineEvent(val time: String, val date: String, val text: String)
-
-data class OrderDetailUiState(
-    val loading: Boolean = true,
-    val order: Order? = null,
-    val error: Boolean = false,
-    val isTechnician: Boolean = false,
-    /** O pedido está em nome de quem tem a sessão aberta, seja solicitante ou técnico. */
-    val isOwner: Boolean = false,
-    val connection: ConnectionMode = ConnectionMode.ONLINE,
-    val problems: List<ProblemReport> = emptyList(),
-) {
-    val offline: Boolean get() = connection != ConnectionMode.ONLINE
-}
-
-class OrderDetailViewModel(
-    auth: AuthRepository = ServiceLocator.auth,
-    private val orders: OrderRepository = ServiceLocator.orders,
-    status: AppStatusRepository = ServiceLocator.status,
-) : ViewModel() {
-
-    private var orderId: String? = null
-    private val order = MutableStateFlow<Order?>(null)
-    private val loading = MutableStateFlow(true)
-    private val failed = MutableStateFlow(false)
-    private var job: Job? = null
-
-    fun load(id: String, force: Boolean = false) {
-        if (!force && orderId == id) return
-        orderId = id
-        loading.value = true
-        failed.value = false
-        job?.cancel()
-        job = viewModelScope.launch {
-            val result = try {
-                orders.getOrder(id)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                null
-            }
-            order.value = result
-            failed.value = result == null
-            loading.value = false
-        }
-    }
-
-    fun retry() { orderId?.let { load(it, force = true) } }
-
-    private val problems = MutableStateFlow<List<ProblemReport>>(emptyList())
-
-    /** Fica em memória até haver gravação de problemas no Room. */
-    fun reportProblem(equipmentId: String, type: ProblemType, description: String) =
-        problems.update { it + ProblemReport(equipmentId, type, description) }
-
-    val state: StateFlow<OrderDetailUiState> = combine(
-        auth.currentUser, status.connection, order, loading, failed,
-    ) { user, conn, o, isLoading, isFailed ->
-        OrderDetailUiState(
-            loading = isLoading, order = o, error = !isLoading && isFailed,
-            isTechnician = user?.role == ProfileRole.TECNICO,
-            isOwner = user != null && user.id == o?.requesterId, connection = conn,
-        )
-    }.combine(problems) { s, reported -> s.copy(problems = reported) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), OrderDetailUiState())
-}
 
 /* ------------------------- dados derivados do pedido (zip) ------------------------- */
 private fun Order.event(type: OrderEventType) = events.lastOrNull { it.type == type }
@@ -161,7 +76,7 @@ private fun Order.steps(): List<StepUi> {
 private fun Order.infoRows(): List<InfoRow> = buildList {
     val registered = event(OrderEventType.REGISTADO)
     add(InfoRow("Pedido feito em", registered?.let { "${it.date}, ${it.time}" } ?: registeredDate))
-    add(InfoRow("Registado por", technicianName.ifBlank { "—" }))
+    add(InfoRow("Registado por", technicianName.ifBlank { "-" }))
     add(InfoRow("Devolução prevista", "$dueDate, $dueTime"))
     add(InfoRow("Local de devolução", location))
     careNote?.takeIf { it.isNotBlank() }?.let { add(InfoRow("Cuidados", it, care = true)) }
@@ -169,11 +84,11 @@ private fun Order.infoRows(): List<InfoRow> = buildList {
         when (status) {
             OrderStatus.REPASSADO -> {
                 add(InfoRow("Repassado em", "${ev.date}, ${ev.time}"))
-                add(InfoRow("Recebido por", ev.targetName ?: "—"))
+                add(InfoRow("Recebido por", ev.targetName ?: "-"))
             }
             else -> {
                 add(InfoRow("Devolvido em", "${ev.date}, ${ev.time}"))
-                add(InfoRow("Recebido por", ev.actorName ?: "—"))
+                add(InfoRow("Recebido por", ev.actorName ?: "-"))
             }
         }
     }
@@ -190,14 +105,6 @@ private fun Order.timeline(): List<TimelineEvent> = events.map { e ->
     TimelineEvent(e.time, e.date, text)
 }
 
-private fun EquipmentType.label() = when (this) {
-    EquipmentType.PORTATIL -> "Portátil"
-    EquipmentType.PROJECTOR -> "Projector"
-    EquipmentType.CABO -> "Cabo"
-    EquipmentType.ADAPTADOR -> "Adaptador"
-    EquipmentType.EXTENSAO -> "Extensão eléctrica"
-}
-
 /* ----------------------------------- ecrã ----------------------------------- */
 
 @Composable
@@ -210,20 +117,16 @@ fun OrderDetailScreen(
     onReceive: () -> Unit,
     vm: OrderDetailViewModel = viewModel(),
 ) {
-    val s by vm.state.collectAsState()
+    val s by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     LaunchedEffect(orderId) { vm.load(orderId) }
 
     var copied by remember { mutableStateOf(false) }
-    var infoNotice by remember { mutableStateOf<String?>(null) }
-    var problemSent by remember { mutableStateOf(false) }
     var detailEquipment by remember { mutableStateOf<Equipment?>(null) }
     var reportEquipment by remember { mutableStateOf<Equipment?>(null) }
 
     LaunchedEffect(copied) { if (copied) { delay(1800); copied = false } }
-    LaunchedEffect(infoNotice) { if (infoNotice != null) { delay(4000); infoNotice = null } }
-    LaunchedEffect(problemSent) { if (problemSent) { delay(3000); problemSent = false } }
 
     val order = s.order
 
@@ -238,12 +141,14 @@ fun OrderDetailScreen(
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             // 1. Avisos condicionais
-            if (problemSent) item { InlineNotice(NoticeVariant.SUCCESS, "Problema registado.") }
-            if (s.error) item {
-                InlineNotice(
-                    NoticeVariant.ERROR, "Não foi possível abrir o pedido.",
-                    actionLabel = "Tentar de novo", onAction = vm::retry,
-                )
+            if (s.problem != ProblemUiState()) item { ProblemNotice(s.problem, vm::retryProblem) }
+            s.error?.let {
+                item {
+                    InlineNotice(
+                        NoticeVariant.ERROR, it,
+                        actionLabel = stringResource(R.string.action_retry), onAction = vm::retry,
+                    )
+                }
             }
             if (s.offline && !s.loading) item {
                 InlineNotice(
@@ -252,7 +157,6 @@ fun OrderDetailScreen(
                     else "Sem ligação ao servidor. Pode repassar por WiFi Direct.",
                 )
             }
-            infoNotice?.let { msg -> item { InlineNotice(NoticeVariant.INFO, msg) } }
 
             if (s.loading) {
                 item { SkeletonBlock(Modifier.fillMaxWidth().height(80.dp)) }
@@ -285,25 +189,19 @@ fun OrderDetailScreen(
                         }
                     }
                 }
-                // 5. Contactar o DTI
-                item {
-                    ContactCard(
-                        technicianName = order.technicianName.ifBlank { "Balcão do DTI" },
-                        onMail = { infoNotice = "Email preparado para ${DtiContact.EMAIL} com assunto ${order.code}." },
-                        onPhone = { infoNotice = "A marcar extensão do Balcão do DTI (${DtiContact.PHONE})." },
-                    )
-                }
-                // 6. Equipamentos
+                // 5. Equipamentos
                 item {
                     Column {
                         Text("Equipamentos (${order.equipment.size})", style = GesKitText.Section, color = IsptecTextPrimary)
                         Spacer(Modifier.height(12.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            order.equipment.forEach { eq -> EquipmentRowCard(eq) { detailEquipment = eq } }
+                            order.equipment.forEach { eq ->
+                                EquipmentRowCard(eq, reported = order.problemsOf(eq).isNotEmpty()) { detailEquipment = eq }
+                            }
                         }
                     }
                 }
-                // 7. Histórico
+                // 6. Histórico
                 item {
                     Column {
                         Text("Histórico do pedido", style = GesKitText.Section, color = IsptecTextPrimary)
@@ -327,13 +225,17 @@ fun OrderDetailScreen(
     detailEquipment?.let { eq ->
         EquipmentDetailSheet(
             equipment = eq,
-            stateLabel = when {
-                s.problems.any { it.equipmentId == eq.id } -> "Problema reportado"
-                order?.status == OrderStatus.PENDENTE || order?.status == OrderStatus.REPASSADO -> "Emprestado"
-                else -> "Disponível"
-            },
+            stateLabel = stringResource(
+                when {
+                    order?.pickedUpAt == null -> R.string.equipment_not_picked_up
+                    order.status == OrderStatus.PENDENTE -> R.string.equipment_lent
+                    order.status == OrderStatus.REPASSADO -> R.string.equipment_transferred
+                    else -> R.string.equipment_returned
+                },
+            ),
             onClose = { detailEquipment = null },
-            onReport = { detailEquipment = null; reportEquipment = eq },
+            onReport = if (s.canReport) ({ detailEquipment = null; reportEquipment = eq }) else null,
+            problems = order?.problemsOf(eq).orEmpty(),
         )
     }
     // BS2: reportar problema
@@ -342,9 +244,8 @@ fun OrderDetailScreen(
             equipment = eq,
             onCancel = { reportEquipment = null },
             onSend = { type, description ->
-                vm.reportProblem(eq.id, type, description)
                 reportEquipment = null
-                problemSent = true
+                vm.reportProblem(eq, type, description)
             },
         )
     }
@@ -456,49 +357,7 @@ private fun InfoRowItem(row: InfoRow) {
 }
 
 @Composable
-private fun ContactCard(technicianName: String, onMail: () -> Unit, onPhone: () -> Unit) {
-    val initials = technicianName.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() }
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 72.dp)
-            .background(IsptecPrimaryTint, GesKitShapes.HeroCard)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(48.dp).background(IsptecSurface, CircleShape), contentAlignment = Alignment.Center) {
-                Text(initials, style = GesKitText.Item, color = IsptecTextPrimary)
-            }
-            Column(Modifier.weight(1f)) {
-                Text(technicianName, style = GesKitText.Item, color = IsptecTextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("Técnico do DTI", style = GesKitText.Caption, color = IsptecTextSecondary)
-            }
-        }
-        Spacer(Modifier.width(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CircleAction(Icons.Outlined.Mail, "Enviar email ao DTI", IsptecSurface, IsptecTextPrimary, onMail)
-            CircleAction(Icons.Outlined.Phone, "Telefonar ao DTI", IsptecPrimary, Color.White, onPhone)
-        }
-    }
-}
-
-@Composable
-private fun CircleAction(icon: ImageVector, description: String, container: Color, tint: Color, onClick: () -> Unit) {
-    Box(
-        Modifier.size(48.dp).background(container, CircleShape)
-            .clip(CircleShape).clickable(onClickLabel = description, role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, description, Modifier.size(20.dp), tint = tint) }
-}
-
-@Composable
-private fun EquipmentChip(code: String) {
-    Box(Modifier.height(24.dp).background(IsptecAccentTint, GesKitShapes.Chip).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-        Text(code, style = GesKitText.CodeSmall, color = IsptecTextPrimary)
-    }
-}
-
-@Composable
-private fun EquipmentRowCard(equipment: Equipment, onClick: () -> Unit) {
+private fun EquipmentRowCard(equipment: Equipment, reported: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(GesKitShapes.Card).background(IsptecSurface)
             .clickable(role = Role.Button, onClick = onClick).padding(12.dp),
@@ -509,7 +368,11 @@ private fun EquipmentRowCard(equipment: Equipment, onClick: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(equipment.name, style = GesKitText.Item, color = IsptecTextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(4.dp))
-            EquipmentChip(equipment.code)
+            EquipmentTagChip(equipment.code)
+            if (reported) {
+                Spacer(Modifier.height(4.dp))
+                Text(stringResource(R.string.problem_reported), style = GesKitText.Caption, color = IsptecWarningText)
+            }
         }
         Icon(Icons.Outlined.ChevronRight, null, Modifier.size(22.dp), tint = IsptecTextSecondary)
     }
@@ -583,84 +446,4 @@ private fun FooterNote(text: String) {
         text, style = GesKitText.BodySmall, color = IsptecTextSecondary,
         textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
     )
-}
-
-/* ---------------------------------- sheets ---------------------------------- */
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun DetailSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = GesKitShapes.BottomSheetTop,
-        containerColor = IsptecSurface,
-        scrimColor = IsptecPrimary.copy(alpha = 0.4f),
-        dragHandle = {
-            Box(Modifier.padding(top = 12.dp, bottom = 8.dp).size(36.dp, 4.dp).background(IsptecLine, GesKitShapes.Chip))
-        },
-        content = content,
-    )
-}
-
-/** BS1: detalhe do equipamento. */
-@Composable
-private fun EquipmentDetailSheet(equipment: Equipment, stateLabel: String, onClose: () -> Unit, onReport: () -> Unit) {
-    val rows = listOf(
-        "Tipo" to equipment.type.label(),
-        "Marca e modelo" to equipment.name,
-        "Número de série" to "SN-${equipment.code.removePrefix("EQ-")}-DTI",
-        "Estado actual" to stateLabel,
-    )
-    DetailSheet(onClose) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                SheetCircleButton(Icons.Outlined.Close, "Fechar", onClose)
-                SheetCircleButton(Icons.Outlined.Flag, "Reportar problema", onReport)
-            }
-            Spacer(Modifier.height(12.dp))
-            Box(
-                Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(IsptecSurface2, GesKitShapes.Image),
-                contentAlignment = Alignment.Center,
-            ) { EquipmentThumb(equipment.type, size = 96.dp) }
-            Spacer(Modifier.height(16.dp))
-            EquipmentChip(equipment.code)
-            Spacer(Modifier.height(8.dp))
-            Text(equipment.name, style = GesKitText.Title, color = IsptecTextPrimary)
-            Spacer(Modifier.height(12.dp))
-            rows.forEachIndexed { i, (label, value) ->
-                if (i > 0) HorizontalDivider(color = IsptecLine)
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 10.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                    Text(label, style = GesKitText.Caption, color = IsptecTextSecondary)
-                    Spacer(Modifier.width(16.dp))
-                    Text(value, style = GesKitText.Body, color = IsptecTextPrimary, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
-                }
-            }
-            Spacer(Modifier.height(20.dp))
-            SecondaryButton("Reportar problema", onReport)
-            Spacer(Modifier.height(12.dp))
-            PrimaryButton("Fechar", onClose)
-        }
-    }
-}
-
-@Composable
-private fun SheetCircleButton(icon: ImageVector, description: String, onClick: () -> Unit) {
-    Box(
-        Modifier.size(48.dp).clip(CircleShape).background(IsptecCanvas)
-            .clickable(onClickLabel = description, role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, description, Modifier.size(22.dp), tint = IsptecTextPrimary) }
-}
-
-/** Bloco cinzento com pulsação suave, usado no estado "a carregar". */
-@Composable
-private fun SkeletonBlock(modifier: Modifier, shape: Shape = GesKitShapes.Card) {
-    val transition = rememberInfiniteTransition(label = "skeleton")
-    val pulse by transition.animateFloat(
-        initialValue = 0.6f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1200), RepeatMode.Reverse),
-        label = "skeletonAlpha",
-    )
-    Box(modifier.alpha(pulse).background(IsptecSurface2, shape))
 }

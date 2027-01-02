@@ -2,12 +2,14 @@ package ao.co.isptec.aplm.geskitinfo.ui.screens.pickup
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import ao.co.isptec.aplm.geskitinfo.core.OperationException
+import ao.co.isptec.aplm.geskitinfo.data.model.Equipment
 import ao.co.isptec.aplm.geskitinfo.data.model.Order
-import ao.co.isptec.aplm.geskitinfo.data.model.ProblemReport
 import ao.co.isptec.aplm.geskitinfo.data.model.ProblemType
-import ao.co.isptec.aplm.geskitinfo.data.remote.ApiException
 import ao.co.isptec.aplm.geskitinfo.data.repository.LoanRepository
 import ao.co.isptec.aplm.geskitinfo.data.repository.ServiceLocator
+import ao.co.isptec.aplm.geskitinfo.ui.screens.problems.ProblemReporter
+import ao.co.isptec.aplm.geskitinfo.ui.screens.problems.ProblemUiState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,19 +19,20 @@ import kotlinx.coroutines.launch
 data class ReviewPickupUiState(
     val loading: Boolean = true,
     val order: Order? = null,
-    val problems: List<ProblemReport> = emptyList(),
     val working: Boolean = false,
     val error: String? = null,
-    val problemRegistered: Boolean = false,
-) {
-    val reportedIds: Set<String> get() = problems.map { it.equipmentId }.toSet()
-}
+    val problem: ProblemUiState = ProblemUiState(),
+)
 
 class ReviewPickupViewModel(private val loans: LoanRepository = ServiceLocator.loans) : ViewModel() {
 
     private val _state = MutableStateFlow(ReviewPickupUiState())
     val state: StateFlow<ReviewPickupUiState> = _state.asStateFlow()
     private var orderId: String? = null
+
+    private val reporter = ProblemReporter(loans, viewModelScope) { problem, updated ->
+        _state.update { it.copy(problem = problem, order = updated ?: it.order) }
+    }
 
     fun load(id: String) {
         if (orderId == id) return
@@ -39,16 +42,17 @@ class ReviewPickupViewModel(private val loans: LoanRepository = ServiceLocator.l
             try {
                 val order = loans.findById(id)
                 _state.update { it.copy(loading = false, order = order) }
-            } catch (e: ApiException) {
+            } catch (e: OperationException) {
                 _state.update { it.copy(loading = false, error = e.message) }
             }
         }
     }
 
-    /** Fica no estado do ecrã até o servidor aceitar relatos de problemas. */
-    fun reportProblem(equipmentId: String, type: ProblemType, description: String) = _state.update {
-        it.copy(problems = it.problems + ProblemReport(equipmentId, type, description), problemRegistered = true)
+    fun reportProblem(equipment: Equipment, type: ProblemType, description: String) {
+        orderId?.let { reporter.report(it, equipment, type, description) }
     }
+
+    fun retryProblem() = reporter.retry()
 
     fun confirm(onDone: () -> Unit) = act(onDone) { loans.pickup(it) }
 
@@ -63,7 +67,7 @@ class ReviewPickupViewModel(private val loans: LoanRepository = ServiceLocator.l
                 call(id)
                 _state.update { it.copy(working = false) }
                 onDone()
-            } catch (e: ApiException) {
+            } catch (e: OperationException) {
                 _state.update { it.copy(working = false, error = e.message) }
             }
         }

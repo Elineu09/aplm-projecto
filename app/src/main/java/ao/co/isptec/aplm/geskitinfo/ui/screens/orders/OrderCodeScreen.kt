@@ -1,15 +1,6 @@
 package ao.co.isptec.aplm.geskitinfo.ui.screens.orders
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
-import android.view.WindowManager
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -20,17 +11,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import ao.co.isptec.aplm.geskitinfo.data.model.*
+import ao.co.isptec.aplm.geskitinfo.R
 import ao.co.isptec.aplm.geskitinfo.ui.components.*
 import ao.co.isptec.aplm.geskitinfo.ui.theme.*
 
@@ -43,48 +33,40 @@ private val CodeLarge = GesKitText.Code.copy(fontSize = 32.sp, lineHeight = 40.s
 @Composable
 fun OrderCodeScreen(
     orderId: String,
-    onBackToEdit: () -> Unit,
+    onEdit: () -> Unit,
     onPickedUp: () -> Unit,
     onCancelled: () -> Unit,
     vm: OrderCodeViewModel = viewModel(),
 ) {
-    val s by vm.state.collectAsState()
+    val s by vm.state.collectAsStateWithLifecycle()
     var showCancel by remember { mutableStateOf(false) }
-    var leaving by remember { mutableStateOf(false) }
-    // O servidor não altera pedidos: voltar para editar cancela este e regista-se outro com a mesma lista
-    val backToEdit = {
-        if (s.order == null) onBackToEdit() else { leaving = true; vm.cancel(onBackToEdit) }
-    }
+    val withDtiLocation = rememberDtiLocationPermission()
+    val order = s.order
+    val ready = order != null && !s.working
 
     LaunchedEffect(orderId) { vm.load(orderId) }
-    KeepBrightnessMax()
-
-    val order = s.order
-    val ready = !s.loading && !s.error && !s.working
-
-    BackHandler(onBack = backToEdit)
-
-    LaunchedEffect(s.message) { if (s.message != null) leaving = false } // o cancelamento falhou
+    // Aqui ou no telemóvel do solicitante
     LaunchedEffect(s.pickedUp) { if (s.pickedUp) onPickedUp() }
-    // Cancelado no telemóvel do solicitante (aqui, os botões tratam da navegação)
-    LaunchedEffect(s.cancelled) { if (s.cancelled && !leaving) onCancelled() }
+    LaunchedEffect(s.cancelled) { if (s.cancelled) onCancelled() }
+    KeepBrightnessMax()
+    BackHandler { if (!s.working) onEdit() } // o pedido continua registado
 
     Column(Modifier.fillMaxSize().background(IsptecCanvas).statusBarsPadding().navigationBarsPadding()) {
-        InternalHeader(title = "Pedido registado", onBack = backToEdit)
+        InternalHeader(title = "Pedido registado", onBack = { if (!s.working) onEdit() })
 
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            if (s.error) {
+            s.actionError?.let { InlineNotice(NoticeVariant.ERROR, it) }
+            s.loadError?.let {
                 InlineNotice(
-                    NoticeVariant.ERROR, s.message ?: "Não foi possível abrir o pedido.",
-                    actionLabel = "Tentar de novo", onAction = vm::retry,
+                    NoticeVariant.ERROR, it,
+                    actionLabel = stringResource(R.string.action_retry), onAction = vm::retry,
                 )
-            } else {
-                s.message?.let { InlineNotice(NoticeVariant.ERROR, it) }
             }
+            if (s.notFound) return@Column
 
             // Talão grande: a perfuração (68%) cai na margem branca inferior do QR
             TalaoCard(
@@ -99,16 +81,13 @@ fun OrderCodeScreen(
                 Spacer(Modifier.height(12.dp))
 
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    if (s.loading) {
+                    if (order == null) {
                         Box(Modifier.size(200.dp), contentAlignment = Alignment.Center) {
                             SkeletonBlock(Modifier.fillMaxSize(), GesKitShapes.Image)
                             Text("A gerar código…", style = GesKitText.BodySmall, color = IsptecTextSecondary)
                         }
                     } else {
-                        QRCodeCanvas(
-                            value = order?.code ?: "PED-0000",
-                            modifier = Modifier.alpha(if (s.error) 0.3f else 1f),
-                        )
+                        QRCodeCanvas(order.code)
                     }
                 }
 
@@ -131,10 +110,10 @@ fun OrderCodeScreen(
                 Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                PrimaryButton("Levantar em meu nome", vm::pickupMyself, enabled = ready)
+                PrimaryButton("Levantar em meu nome", { withDtiLocation(vm::pickupMyself) }, enabled = ready)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GesKitTextButton("Adicionar equipamentos", backToEdit, Modifier.weight(1f), enabled = ready)
-                    GesKitTextButton("Cancelar pedido", { showCancel = true }, Modifier.weight(1f), destructive = true)
+                    GesKitTextButton("Alterar pedido", onEdit, Modifier.weight(1f), enabled = ready)
+                    GesKitTextButton("Cancelar pedido", { showCancel = true }, Modifier.weight(1f), destructive = true, enabled = ready)
                 }
             }
         }
@@ -143,9 +122,11 @@ fun OrderCodeScreen(
     // BS5
     if (showCancel) {
         ConfirmActionSheet(
-            title = "Cancelar este pedido?", message = "A lista de equipamentos será descartada.",
-            confirmLabel = "Cancelar pedido", dismissLabel = "Continuar a editar",
-            onConfirm = { showCancel = false; leaving = true; vm.cancel(onCancelled) },
+            title = stringResource(R.string.order_cancel_title),
+            message = stringResource(R.string.order_cancel_registered),
+            confirmLabel = stringResource(R.string.order_cancel_confirm),
+            dismissLabel = stringResource(R.string.action_back),
+            onConfirm = { showCancel = false; vm.cancel() },
             onDismiss = { showCancel = false },
         )
     }
@@ -300,42 +281,4 @@ private object QrV1 {
         formatBits()
         return modules
     }
-}
-
-/* ------------------------------ peças do ecrã ------------------------------ */
-
-/** Sobe o brilho do ecrã ao máximo enquanto o QR está visível e restaura ao sair. */
-@Composable
-private fun KeepBrightnessMax() {
-    val context = LocalContext.current
-    DisposableEffect(Unit) {
-        val window = context.findActivity()?.window
-        val previous = window?.attributes?.screenBrightness
-        window?.let { w -> w.attributes = w.attributes.also { it.screenBrightness = 1f } }
-        onDispose {
-            window?.let { w ->
-                w.attributes = w.attributes.also {
-                    it.screenBrightness = previous ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-                }
-            }
-        }
-    }
-}
-
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
-}
-
-/** Bloco cinzento com pulsação suave, usado no estado "a carregar". */
-@Composable
-private fun SkeletonBlock(modifier: Modifier, shape: Shape = GesKitShapes.Card) {
-    val transition = rememberInfiniteTransition(label = "skeleton")
-    val pulse by transition.animateFloat(
-        initialValue = 0.6f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1200), RepeatMode.Reverse),
-        label = "skeletonAlpha",
-    )
-    Box(modifier.alpha(pulse).background(IsptecSurface2, shape))
 }

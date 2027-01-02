@@ -1,5 +1,6 @@
 package ao.co.isptec.aplm.geskitinfo.data.remote
 
+import ao.co.isptec.aplm.geskitinfo.core.OperationException
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -10,7 +11,7 @@ import org.json.JSONException
 import org.json.JSONObject
 
 /** Erro com mensagem pronta a mostrar. code = 0 quando não houve resposta do servidor. */
-class ApiException(val code: Int, override val message: String) : Exception(message)
+class ApiException(val code: Int, message: String) : OperationException(message)
 
 /** Único sítio da app que fala HTTP. Corre sempre fora da UI thread. */
 class ApiClient(
@@ -24,6 +25,8 @@ class ApiClient(
 
     suspend fun post(path: String, body: JSONObject? = null): JSONObject =
         parse { send("POST", path, body).let { if (it.isBlank()) JSONObject() else JSONObject(it) } }
+
+    suspend fun put(path: String, body: JSONObject): JSONObject = parse { JSONObject(send("PUT", path, body)) }
 
     /** Logout: a sessão local já foi apagada, por isso o ID vem de fora. */
     suspend fun postWithSession(path: String, session: String) {
@@ -46,7 +49,7 @@ class ApiClient(
             connection.readTimeout = 15_000
             connection.setRequestProperty("Accept", "application/json")
             session?.let { connection.setRequestProperty("X-Session-Id", it) }
-            if (method == "POST") {
+            if (method != "GET") {
                 connection.doOutput = true
                 connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 connection.outputStream.use { it.write((body?.toString() ?: "").toByteArray()) }
