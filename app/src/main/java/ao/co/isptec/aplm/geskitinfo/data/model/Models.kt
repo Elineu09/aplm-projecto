@@ -41,6 +41,9 @@ data class ProblemReport(val equipmentId: String, val type: ProblemType, val des
 
 data class Equipment(val id: String, val code: String, val name: String, val type: EquipmentType)
 
+/** Zona do DTI definida no servidor (RN06). */
+data class DtiArea(val latitude: Double, val longitude: Double, val radiusMeters: Double)
+
 data class AvailableEquipment(val equipment: Equipment, val available: Boolean)
 
 data class Order(
@@ -62,8 +65,13 @@ data class Order(
     val requesterId: Long = 0L,
     val requesterDepartment: String = "",
     val registeredAt: Long = 0L,
+    val dueAt: Long = 0L,
     val pickedUpAt: Long? = null,         // null = por levantar
     val cancelledAt: Long? = null,
+    val returnedAt: Long? = null,
+    /** Técnico que registou a recepção. */
+    val receivedByName: String? = null,
+    val problems: List<ProblemReport> = emptyList(),
 ) {
     val summary: String
         get() = equipment.first().name + if (equipment.size > 1) " e mais ${equipment.size - 1}" else ""
@@ -71,6 +79,7 @@ data class Order(
         get() = if (delivery == DeliveryStatus.ATRASADA)
             "Atrasado há $overdueDays ${if (overdueDays == 1) "dia" else "dias"}. Devolva hoje."
         else "Devolver até $dueDate, $dueTime"
+    fun problemsOf(item: Equipment): List<ProblemReport> = problems.filter { it.equipmentId == item.id }
     val registeredKey: Int get() = dateKey(registeredDate)
     val dueKey: Int get() = dateKey(dueDate)
 }

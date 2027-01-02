@@ -3,7 +3,7 @@ package ao.co.isptec.aplm.geskitinfo.ui.screens.pickup
 import androidx.lifecycle.ViewModel
 import ao.co.isptec.aplm.geskitinfo.core.CodeType
 import ao.co.isptec.aplm.geskitinfo.core.parseScannedCode
-import ao.co.isptec.aplm.geskitinfo.data.remote.ApiException
+import ao.co.isptec.aplm.geskitinfo.core.OperationException
 import ao.co.isptec.aplm.geskitinfo.data.repository.LoanRepository
 import ao.co.isptec.aplm.geskitinfo.data.repository.ServiceLocator
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,7 +36,7 @@ class ScanPickupViewModel(private val loans: LoanRepository = ServiceLocator.loa
             order.pickedUpAt != null -> ScanResult.Failure("Este pedido já foi levantado.")
             else -> ScanResult.Found(order.id)
         }
-    } catch (e: ApiException) {
+    } catch (e: OperationException) {
         ScanResult.Failure(e.message)
     }
 }

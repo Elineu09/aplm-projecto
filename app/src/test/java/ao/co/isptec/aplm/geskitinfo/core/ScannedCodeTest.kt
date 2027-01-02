@@ -31,4 +31,10 @@ class ScannedCodeTest {
         assertEquals("REP-0137", code)
         assertEquals(CodeType.TRANSFER, parseScannedCode(code)?.type)
     }
+
+    @Test
+    fun `equipamento reconhece so a etiqueta`() {
+        assertEquals("EQ-0482", parseEquipmentCode(" eq-0482 "))
+        listOf("PED-0482", "EQ-48", "0482", "https://isptec.co.ao").forEach { assertNull(it, parseEquipmentCode(it)) }
+    }
 }

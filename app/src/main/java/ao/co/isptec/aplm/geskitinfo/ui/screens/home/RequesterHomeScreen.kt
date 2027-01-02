@@ -22,6 +22,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ao.co.isptec.aplm.geskitinfo.R
 import ao.co.isptec.aplm.geskitinfo.data.model.*
@@ -39,7 +41,11 @@ fun RequesterHomeScreen(
     onOpenOrder: (orderId: String) -> Unit,
     vm: HomeViewModel = viewModel(),
 ) {
-    val s by vm.state.collectAsState()
+    val s by vm.state.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(Unit) {
+        vm.refresh()
+        onPauseOrDispose {}
+    }
     val hero = s.hero
     val list = if (s.pending.isNotEmpty()) s.pending.take(3) else s.recent
 

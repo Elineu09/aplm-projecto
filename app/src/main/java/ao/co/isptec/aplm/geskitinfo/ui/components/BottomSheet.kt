@@ -157,16 +157,20 @@ private fun SheetCircleButton(icon: ImageVector, description: String, onClick: (
     ) { Icon(icon, description, Modifier.size(22.dp), tint = IsptecTextPrimary) }
 }
 
-/** BS1: detalhe de equipamento (70% do ecrã). */
+/** BS1: detalhe de equipamento (70% do ecrã). Sem [onReport], não oferece o relato de problemas. */
 @Composable
-fun EquipmentDetailSheet(equipment: Equipment, stateLabel: String, onClose: () -> Unit, onReport: () -> Unit) {
+fun EquipmentDetailSheet(
+    equipment: Equipment, stateLabel: String, onClose: () -> Unit, onReport: (() -> Unit)?,
+    problems: List<ProblemReport> = emptyList(),
+) {
     val sheetHeight = (LocalConfiguration.current.screenHeightDp * 0.7f).dp
     val rows = listOf(
         "Tipo" to equipment.type.typeLabel(),
         "Marca e modelo" to equipment.name,
-        "Número de série" to "SN-${equipment.code.removePrefix("EQ-")}-DTI",
         "Estado actual" to stateLabel,
-    )
+    ) + problems.map { problem ->
+        "Problema relatado" to listOf(problem.type.label, problem.description).filter { it.isNotBlank() }.joinToString(": ")
+    }
     GesKitSheet(onClose) {
         Column(Modifier.height(sheetHeight)) {
             Row(
@@ -174,7 +178,7 @@ fun EquipmentDetailSheet(equipment: Equipment, stateLabel: String, onClose: () -
                 Arrangement.SpaceBetween, Alignment.CenterVertically,
             ) {
                 SheetCircleButton(Icons.Outlined.Close, "Fechar", onClose)
-                SheetCircleButton(Icons.Outlined.Flag, "Reportar problema", onReport)
+                if (onReport != null) SheetCircleButton(Icons.Outlined.Flag, "Reportar problema", onReport)
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
                 Box(
@@ -206,7 +210,7 @@ fun EquipmentDetailSheet(equipment: Equipment, stateLabel: String, onClose: () -
                 Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                SecondaryButton("Reportar problema", onReport)
+                if (onReport != null) SecondaryButton("Reportar problema", onReport)
                 PrimaryButton("Fechar", onClose)
             }
         }

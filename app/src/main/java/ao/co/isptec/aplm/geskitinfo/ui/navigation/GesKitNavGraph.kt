@@ -45,7 +45,10 @@ private fun orderDetailRoute(orderId: String) = "order_detail/${Uri.encode(order
 private const val SPLASH = "splash"
 private const val ONBOARDING = "onboarding"
 
+/** Com orderId, altera um pedido já registado (RF3.5). */
 private const val NEW_ORDER = "new_order"
+private const val NEW_ORDER_PATTERN = "$NEW_ORDER?orderId={orderId}"
+private fun editOrderRoute(orderId: String) = "$NEW_ORDER?orderId=${Uri.encode(orderId)}"
 
 private const val ORDER_CODE_PATTERN = "order_code/{orderId}"
 
@@ -64,9 +67,8 @@ private const val TECH_RECEIPT_PATTERN = "tech_receipt/{orderId}"
 private const val CHECK_RETURN_PATTERN = "check_return/{orderId}"
 private fun checkReturnRoute(orderId: String) = "check_return/${Uri.encode(orderId)}"
 
-private const val RETURN_COMPLETED_PATTERN = "return_completed/{orderId}?problemsCount={problemsCount}"
-private fun returnCompletedRoute(orderId: String, problemsCount: Int) =
-    "return_completed/${Uri.encode(orderId)}?problemsCount=$problemsCount"
+private const val RETURN_COMPLETED_PATTERN = "return_completed/{orderId}"
+private fun returnCompletedRoute(orderId: String) = "return_completed/${Uri.encode(orderId)}"
 
 private const val TRANSFER_ORDER_PATTERN = "transfer_order/{orderId}"
 private fun transferOrderRoute(orderId: String) = "transfer_order/${Uri.encode(orderId)}"
@@ -294,10 +296,17 @@ fun GesKitNavGraph(
                 onReceive = { navController.navigate(checkReturnRoute(orderId)) },
             )
         }
-        composable(NEW_ORDER) {
+        // O registo e o código substituem-se um ao outro: o pedido vem sempre do servidor
+        composable(
+            NEW_ORDER_PATTERN,
+            arguments = listOf(
+                navArgument("orderId") { type = NavType.StringType; nullable = true; defaultValue = null },
+            ),
+        ) { entry ->
             NewOrderScreen(
+                orderId = entry.arguments?.getString("orderId"),
                 onBack = { navController.popBackStack() },
-                onRegister = { id -> navController.navigate(orderCodeRoute(id)) },
+                onSaved = { id -> navController.navigate(orderCodeRoute(id)) { popUpTo(Routes.HOME_TECHNICIAN) } },
                 onCancelled = { navController.popBackStack(Routes.HOME_TECHNICIAN, inclusive = false) },
             )
         }
@@ -308,7 +317,9 @@ fun GesKitNavGraph(
             val orderId = entry.arguments?.getString("orderId").orEmpty()
             OrderCodeScreen(
                 orderId = orderId,
-                onBackToEdit = { navController.popBackStack() },
+                onEdit = {
+                    navController.navigate(editOrderRoute(orderId)) { popUpTo(Routes.HOME_TECHNICIAN) }
+                },
                 onPickedUp = {
                     navController.navigate(techReceiptRoute(orderId)) { popUpTo(Routes.HOME_TECHNICIAN) }
                 },
@@ -400,21 +411,17 @@ fun GesKitNavGraph(
             CheckReturnScreen(
                 orderId = entry.arguments?.getString("orderId").orEmpty(),
                 onBack = { navController.popBackStack() },
-                onRegistered = { id, count ->
-                    navController.navigate(returnCompletedRoute(id, count)) { popUpTo(Routes.HOME_TECHNICIAN) }
+                onRegistered = { id ->
+                    navController.navigate(returnCompletedRoute(id)) { popUpTo(Routes.HOME_TECHNICIAN) }
                 },
             )
         }
         composable(
             RETURN_COMPLETED_PATTERN,
-            arguments = listOf(
-                navArgument("orderId") { type = NavType.StringType },
-                navArgument("problemsCount") { type = NavType.IntType; defaultValue = 0 },
-            ),
+            arguments = listOf(navArgument("orderId") { type = NavType.StringType }),
         ) { entry ->
             ReturnCompletedScreen(
                 orderId = entry.arguments?.getString("orderId").orEmpty(),
-                problemsCount = entry.arguments?.getInt("problemsCount") ?: 0,
                 onReceiveAnother = {
                     navController.navigate(SCAN_RETURN) { popUpTo(Routes.HOME_TECHNICIAN) }
                 },

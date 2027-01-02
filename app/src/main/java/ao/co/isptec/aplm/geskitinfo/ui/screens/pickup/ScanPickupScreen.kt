@@ -1,8 +1,5 @@
 package ao.co.isptec.aplm.geskitinfo.ui.screens.pickup
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,7 +13,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.FlashlightOn
-import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -79,9 +75,7 @@ fun ScanPickupScreen(
         prefix = s.type.prefix,
         placeholder = "0137",
         submitLabel = stringResource(R.string.scan_submit),
-        // Só os pedidos vêm do servidor; repasse e ajuda continuam simulados
-        simulatedDigits = if (s.type == CodeType.ORDER) null else "0137",
-        resolve = { digits -> vm.resolve(s.type.prefix + digits) },
+        resolve = vm::resolve,
         onFound = { found ->
             when (found.type) {
                 CodeType.ORDER -> onOrder(found.value)
@@ -114,7 +108,7 @@ private val CodeType.hint: Int
         CodeType.HELP_RETURN -> R.string.scan_hint_help
     }
 
-/** Ecrã de leitura de código (câmara simulada + entrada manual). */
+/** Ecrã de leitura de código: câmara e, sempre disponível, o número escrito à mão. */
 @Composable
 fun CodeScanScreen(
     title: String,
@@ -123,13 +117,11 @@ fun CodeScanScreen(
     prefix: String,
     placeholder: String,
     submitLabel: String,
-    simulatedDigits: String?,   // null = sem simulação; o leitor de QR entra aqui quando for aprovado
-    resolve: suspend (digits: String) -> ScanResult,
+    resolve: suspend (code: String) -> ScanResult,  // código completo, com prefixo
     onFound: (ScanResult.Found) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     infoNote: (@Composable () -> Unit)? = null,
-    cameraDenied: Boolean = false,
 ) {
     var digits by remember { mutableStateOf("") }
     var torch by remember { mutableStateOf(false) }
@@ -163,14 +155,13 @@ fun CodeScanScreen(
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            val message = if (cameraDenied) "Sem permissão de câmara. Abra as definições do Android." else error
-            if (message != null) {
+            error?.let {
                 Box(Modifier.fillMaxWidth().background(IsptecSurface, GesKitShapes.Card).padding(14.dp)) {
-                    Text(message, style = GesKitText.BodySmall, color = IsptecError)
+                    Text(it, style = GesKitText.BodySmall, color = IsptecError)
                 }
                 Spacer(Modifier.height(16.dp))
             }
-            ScanWindow(active = opening, onClick = { simulatedDigits?.let { search(it) } })
+            ScanWindow(active = opening, torch = torch, onRead = ::search)
             Spacer(Modifier.height(24.dp))
             Text(
                 if (opening) openingText else hint,
@@ -203,12 +194,12 @@ fun CodeScanScreen(
                         textStyle = GesKitText.Code.copy(color = IsptecTextPrimary),
                         cursorBrush = SolidColor(IsptecPrimary),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = { if (digits.length >= 4) search(digits) }),
+                        keyboardActions = KeyboardActions(onDone = { if (digits.length >= 4) search(prefix + digits) }),
                         modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
                     )
                 }
             }
-            PrimaryButton(submitLabel, { search(digits) }, enabled = digits.length >= 4 && !opening)
+            PrimaryButton(submitLabel, { search(prefix + digits) }, enabled = digits.length >= 4 && !opening)
         }
     }
 }
@@ -228,7 +219,7 @@ private fun DarkHeader(title: String, onBack: () -> Unit, right: @Composable () 
     }
 }
 
-/** Lanterna: só alterna o estado visual (desligada: ícone branco; ligada: fundo amarelo e ícone escuro). */
+/** Lanterna (desligada: ícone branco; ligada: fundo amarelo e ícone escuro). */
 @Composable
 private fun TorchButton(on: Boolean, onToggle: () -> Unit) {
     Box(
@@ -240,13 +231,13 @@ private fun TorchButton(on: Boolean, onToggle: () -> Unit) {
 }
 
 @Composable
-private fun ScanWindow(active: Boolean, onClick: () -> Unit) {
+private fun ScanWindow(active: Boolean, torch: Boolean, onRead: (String) -> Unit) {
     val color = if (active) IsptecSuccess else IsptecAccent
     Box(
-        Modifier.size(240.dp).clip(GesKitShapes.Card).background(Color.White.copy(alpha = 0.05f))
-            .clickable(onClickLabel = "Simular leitura do QR", role = Role.Button, onClick = onClick),
+        Modifier.size(240.dp).clip(GesKitShapes.Card).background(Color.White.copy(alpha = 0.05f)),
         contentAlignment = Alignment.Center,
     ) {
+        QrCamera(onRead, Modifier.fillMaxSize(), torch)
         Canvas(Modifier.fillMaxSize()) {
             val arm = 28.dp.toPx()
             val sw = 4.dp.toPx()
@@ -256,10 +247,6 @@ private fun ScanWindow(active: Boolean, onClick: () -> Unit) {
             corner(inset, size.height - inset, 1f, -1f, arm, sw, color)
             corner(size.width - inset, size.height - inset, -1f, -1f, arm, sw, color)
         }
-        Icon(
-            Icons.Outlined.QrCodeScanner, null, Modifier.size(40.dp),
-            tint = if (active) IsptecSuccess else Color.White.copy(alpha = 0.4f),
-        )
     }
 }
 
@@ -285,10 +272,4 @@ private fun LightIconsOnStatusBar() {
             if (controller != null && previous != null) controller.isAppearanceLightStatusBars = previous
         }
     }
-}
-
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
 }

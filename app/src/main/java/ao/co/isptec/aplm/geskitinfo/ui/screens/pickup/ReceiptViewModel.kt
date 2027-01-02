@@ -3,7 +3,7 @@ package ao.co.isptec.aplm.geskitinfo.ui.screens.pickup
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import ao.co.isptec.aplm.geskitinfo.data.model.Order
-import ao.co.isptec.aplm.geskitinfo.data.remote.ApiException
+import ao.co.isptec.aplm.geskitinfo.core.OperationException
 import ao.co.isptec.aplm.geskitinfo.data.repository.LoanRepository
 import ao.co.isptec.aplm.geskitinfo.data.repository.ServiceLocator
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,7 +25,7 @@ class ReceiptViewModel(private val loans: LoanRepository = ServiceLocator.loans)
             _state.value = ReceiptUiState()
             _state.value = try {
                 ReceiptUiState(loading = false, order = loans.findById(id))
-            } catch (e: ApiException) {
+            } catch (e: OperationException) {
                 ReceiptUiState(loading = false, error = e.message)
             }
         }

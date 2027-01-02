@@ -2,6 +2,7 @@ package ao.co.isptec.aplm.geskitinfo.data.repository
 
 import ao.co.isptec.aplm.geskitinfo.data.model.AvailableEquipment
 import ao.co.isptec.aplm.geskitinfo.data.model.Order
+import ao.co.isptec.aplm.geskitinfo.data.model.ProblemType
 import ao.co.isptec.aplm.geskitinfo.data.model.UserProfile
 import ao.co.isptec.aplm.geskitinfo.data.remote.ApiClient
 import ao.co.isptec.aplm.geskitinfo.data.remote.ApiException
@@ -26,6 +27,9 @@ class RemoteOrderRepository(
     private val _orders = MutableStateFlow<List<Order>>(emptyList())
     override val orders: StateFlow<List<Order>> = _orders.asStateFlow()
 
+    private val _listStatus = MutableStateFlow(ListStatus(loading = true))
+    override val listStatus: StateFlow<ListStatus> = _listStatus.asStateFlow()
+
     init {
         scope.launch {
             currentUser.collectLatest { user ->
@@ -39,11 +43,13 @@ class RemoteOrderRepository(
 
     private suspend fun load() {
         val owner = currentUser.value ?: return
-        try {
+        _listStatus.value = ListStatus(loading = true)
+        _listStatus.value = try {
             val loaded = api.getList("/orders").mapObjects { it.toOrder() }
             if (currentUser.value?.id == owner.id) _orders.value = loaded
+            ListStatus()
         } catch (e: ApiException) {
-            // Mantém a última lista conhecida
+            ListStatus(error = e.message) // mantém a última lista conhecida
         }
     }
 
@@ -57,10 +63,17 @@ class RemoteOrderRepository(
     override suspend fun createOrder(
         requesterEmail: String, codes: List<String>, dueAt: Long, careNote: String?,
     ): Order {
-        val body = JSONObject().put("requesterEmail", requesterEmail.trim())
-            .put("equipmentCodes", JSONArray(codes)).put("dueAt", dueAt)
-        careNote?.takeIf { it.isNotBlank() }?.let { body.put("careNote", it.trim()) }
+        val body = orderBody(codes, dueAt, careNote).put("requesterEmail", requesterEmail.trim())
         return api.post("/orders", body).toOrder()
+    }
+
+    override suspend fun updateOrder(id: String, codes: List<String>, dueAt: Long, careNote: String?): Order =
+        api.put("/orders/$id", orderBody(codes, dueAt, careNote)).toOrder()
+
+    private fun orderBody(codes: List<String>, dueAt: Long, careNote: String?): JSONObject {
+        val body = JSONObject().put("equipmentCodes", JSONArray(codes)).put("dueAt", dueAt)
+        careNote?.takeIf { it.isNotBlank() }?.let { body.put("careNote", it.trim()) }
+        return body
     }
 
     override suspend fun findByCode(code: String): Order = api.get("/orders/by-code/$code").toOrder()
@@ -74,4 +87,15 @@ class RemoteOrderRepository(
     override suspend fun pickup(id: String): Order = api.post("/orders/$id/pickup").toOrder().also { refresh() }
 
     override suspend fun cancel(id: String): Order = api.post("/orders/$id/cancel").toOrder()
+
+    override suspend fun registerReturn(id: String): Order =
+        api.post("/orders/$id/return").toOrder().also { refresh() }
+
+    override suspend fun reportProblem(
+        orderId: String, equipmentCode: String, type: ProblemType, description: String, operationId: String,
+    ): Order {
+        val body = JSONObject().put("operationId", operationId).put("equipmentCode", equipmentCode)
+            .put("type", type.name).put("description", description)
+        return api.post("/orders/$orderId/problems", body).toOrder()
+    }
 }

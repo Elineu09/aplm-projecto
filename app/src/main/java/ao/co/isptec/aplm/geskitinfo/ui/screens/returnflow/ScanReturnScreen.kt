@@ -1,12 +1,11 @@
 package ao.co.isptec.aplm.geskitinfo.ui.screens.returnflow
 
 import androidx.compose.runtime.Composable
-import ao.co.isptec.aplm.geskitinfo.data.mock.MockRepository
-import ao.co.isptec.aplm.geskitinfo.data.model.OrderStatus
-import ao.co.isptec.aplm.geskitinfo.data.repository.OrderRepository
-import ao.co.isptec.aplm.geskitinfo.data.repository.ServiceLocator
-import ao.co.isptec.aplm.geskitinfo.ui.screens.orders.*
-import ao.co.isptec.aplm.geskitinfo.ui.screens.pickup.*
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.viewmodel.compose.viewModel
+import ao.co.isptec.aplm.geskitinfo.R
+import ao.co.isptec.aplm.geskitinfo.core.CodeType
+import ao.co.isptec.aplm.geskitinfo.ui.screens.pickup.CodeScanScreen
 
 /* ------------------------------------------------------------------------------------------
  * E16: Receber equipamento, ler código (técnico), rota scan_return.
@@ -17,28 +16,16 @@ import ao.co.isptec.aplm.geskitinfo.ui.screens.pickup.*
 fun ScanReturnScreen(
     onBack: () -> Unit,
     onFound: (orderId: String) -> Unit,
-    orders: OrderRepository = ServiceLocator.orders,
+    vm: ScanReturnViewModel = viewModel(),
 ) {
     CodeScanScreen(
-        title = "Receber equipamento",
-        hint = "Aponte ao QR do solicitante",
-        openingText = "A abrir pedido…",
-        prefix = "PED-",
+        title = stringResource(R.string.scan_return_title),
+        hint = stringResource(R.string.scan_return_hint),
+        openingText = stringResource(R.string.scan_return_opening),
+        prefix = CodeType.ORDER.prefix,
         placeholder = "0137",
-        submitLabel = "Abrir devolução",
-        simulatedDigits = "0137",
-        resolve = { digits ->
-            val order = orders.orders.value.firstOrNull { it.code == "PED-$digits" }
-            when {
-                order == null ->
-                    ScanResult.Failure("Pedido não encontrado. Confirme o número com o solicitante.")
-                order.status == OrderStatus.REPASSADO ->
-                    ScanResult.Failure("Este pedido foi repassado. Leia o código do novo solicitante.")
-                order.status != OrderStatus.PENDENTE ->
-                    ScanResult.Failure("Este pedido não está pendente.")
-                else -> ScanResult.Found(order.id)
-            }
-        },
+        submitLabel = stringResource(R.string.scan_return_submit),
+        resolve = vm::resolve,
         onFound = { onFound(it.value) },
         onBack = onBack,
     )

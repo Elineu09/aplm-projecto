@@ -7,11 +7,70 @@
     <string name="action_retry">Tentar de novo</string>
     <string name="action_back">Voltar</string>
     <string name="action_go_home">Voltar ao início</string>
+    <string name="action_continue">Continuar</string>
+    <string name="action_not_now">Agora não</string>
+    <string name="action_open_settings">Abrir definições</string>
+    <plurals name="days">
+        <item quantity="one">%d dia</item>
+        <item quantity="other">%d dias</item>
+    </plurals>
     <plurals name="equipment_count">
         <item quantity="one">%d equipamento</item>
         <item quantity="other">%d equipamentos</item>
     </plurals>
     <string name="equipment_section">Equipamentos (%1$d)</string>
+    <string name="order_reference">Referência</string>
+    <string name="delivery_status">Estado de entrega</string>
+    <string name="delivery_normal">Normal</string>
+    <string name="delivery_late">Atrasada</string>
+    <string name="equipment_not_picked_up">Por levantar</string>
+    <string name="equipment_lent">Emprestado</string>
+    <string name="equipment_returned">Devolvido</string>
+    <string name="equipment_transferred">Repassado</string>
+
+    <!-- Câmara -->
+    <string name="camera_reason">A câmara serve só para ler o código QR. Também pode escrever o número.</string>
+    <string name="camera_allow">Permitir câmara</string>
+    <string name="camera_blocked">Sem acesso à câmara. Autorize-a nas definições do Android ou escreva o número.</string>
+    <string name="camera_error">Não foi possível abrir a câmara. Escreva o número.</string>
+    <string name="camera_close">Fechar câmara</string>
+
+    <!-- Presença no DTI -->
+    <string name="location_title">Confirmar que está no DTI</string>
+    <string name="location_reason">Os pedidos registam-se, levantam-se e recebem-se só no DTI. A app consulta a localização exacta neste momento e não a guarda.</string>
+
+    <!-- Problemas num equipamento -->
+    <string name="problem_report">Reportar problema</string>
+    <string name="problem_reported">Problema reportado</string>
+    <string name="problem_sending">A enviar o problema…</string>
+    <string name="problem_sent">Problema registado.</string>
+    <string name="problem_not_sent">O problema não foi registado. %1$s</string>
+
+    <!-- Início do técnico -->
+    <string name="desk_today">Hoje, %1$s</string>
+    <string name="desk_pending">Pedidos por devolver</string>
+    <string name="desk_due_today">Devoluções previstas hoje</string>
+    <string name="desk_overdue">Pedidos em atraso</string>
+    <string name="desk_no_movements">Sem movimentos.</string>
+    <string name="desk_picked_up">Levantado por %1$s</string>
+    <string name="desk_returned">Devolvido por %1$s</string>
+    <string name="desk_transferred">Repassado por %1$s</string>
+    <string name="desk_archived">Arquivado</string>
+
+    <!-- Novo pedido e alteração antes do levantamento -->
+    <string name="order_new_title">Novo pedido</string>
+    <string name="order_edit_title">Alterar %1$s</string>
+    <string name="order_edit_loading">Alterar pedido</string>
+    <string name="order_register">Registar pedido (%1$d)</string>
+    <string name="order_registering">A registar…</string>
+    <string name="order_save">Guardar alterações (%1$d)</string>
+    <string name="order_saving">A guardar…</string>
+    <string name="order_cancel_title">Cancelar este pedido?</string>
+    <string name="order_cancel_draft">A lista de equipamentos será descartada.</string>
+    <string name="order_cancel_registered">O pedido fica cancelado e os equipamentos ficam livres.</string>
+    <string name="order_cancel_confirm">Cancelar pedido</string>
+    <string name="order_cancel_dismiss">Continuar a editar</string>
+    <string name="requester">Solicitante</string>
 
     <!-- Novo pedido: solicitante e equipamentos -->
     <string name="requester_email">Email do solicitante</string>
@@ -19,7 +78,9 @@
     <string name="requester_error">Indique o email @isptec.co.ao do solicitante.</string>
     <string name="care_note">Cuidados (opcional)</string>
     <string name="care_note_placeholder">Ex.: equipamento frágil</string>
-    <string name="equipment_scan_hint">Toque para escrever o código da etiqueta</string>
+    <string name="equipment_scan_hint">Toque para ler o QR da etiqueta</string>
+    <string name="equipment_type_code">Escrever código</string>
+    <string name="equipment_searching">A identificar…</string>
 
     <!-- Novo pedido: data de devolução -->
     <string name="due_section">Devolução</string>
@@ -46,6 +107,46 @@
     <string name="scan_hint_order">Aponte ao QR do técnico</string>
     <string name="scan_hint_transfer">Aponte ao QR de quem lhe passa o pedido</string>
     <string name="scan_hint_help">Aponte ao QR do colega que o está a ajudar</string>
+
+    <!-- Devolver: o solicitante mostra o código -->
+    <string name="return_title">Devolver</string>
+    <string name="return_show_code">Mostre este código ao técnico</string>
+    <string name="return_show_code_body">O técnico lê o código e confere os equipamentos.</string>
+    <plurals name="return_equipment_count">
+        <item quantity="one">%d equipamento para devolver</item>
+        <item quantity="other">%d equipamentos para devolver</item>
+    </plurals>
+    <plurals name="return_overdue">
+        <item quantity="one">Atrasado há %d dia</item>
+        <item quantity="other">Atrasado há %d dias</item>
+    </plurals>
+    <string name="return_due">Entrega até %1$s</string>
+    <string name="return_back_to_order">Voltar ao pedido</string>
+    <string name="return_registered">Devolução registada</string>
+    <string name="return_registered_body">%1$s confirmou a recepção de %2$s.</string>
+
+    <!-- Receber equipamento: o técnico lê o código e confere -->
+    <string name="scan_return_title">Receber equipamento</string>
+    <string name="scan_return_hint">Aponte ao QR do solicitante</string>
+    <string name="scan_return_opening">A abrir pedido…</string>
+    <string name="scan_return_submit">Abrir devolução</string>
+    <string name="check_return_title">Conferir devolução</string>
+    <string name="check_return_registered">Pedido de %1$s</string>
+    <string name="check_return_equipment">Equipamentos a receber (%1$d)</string>
+    <string name="check_return_progress">%1$d de %2$d conferidos</string>
+    <plurals name="check_return_missing">
+        <item quantity="one">Falta conferir %d equipamento. A recepção só se regista com o pedido completo.</item>
+        <item quantity="other">Falta conferir %d equipamentos. A recepção só se regista com o pedido completo.</item>
+    </plurals>
+    <string name="check_return_not_pending">Este pedido não está por devolver.</string>
+    <string name="check_return_register">Registar recepção</string>
+    <string name="check_return_registering">A registar…</string>
+    <string name="return_done">Recepção realizada com sucesso.</string>
+    <string name="return_from">Recebido de</string>
+    <string name="return_at">Recebido em</string>
+    <string name="return_by">Recebido por</string>
+    <string name="return_problems">Problemas reportados</string>
+    <string name="return_receive_another">Receber outro equipamento</string>
 
     <!-- Pedir ajuda -->
     <string name="ask_help_receive_back">Receber de volta</string>
