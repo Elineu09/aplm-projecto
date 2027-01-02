@@ -20,7 +20,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // 10.0.2.2 é o computador visto de dentro do emulador
-        buildConfigField("String", "SERVER_URL", "\"http://127.0.0.1:8080\"")
+        buildConfigField("String", "SERVER_URL", "\"http://192.168.0.230:8080\"")
         // Client ID do tipo "Web application"; o mesmo que vai para o servidor
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"351725810770-jq2o17n9uujn5s1n3ucqtmgujas5kf91.apps.googleusercontent.com\"")
     }
